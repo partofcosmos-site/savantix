@@ -1,14 +1,28 @@
-﻿interface Env {
+interface Env {
   AI?: {
     run: (model: string, input: any) => Promise<any>;
   };
 }
 
-const MODELS = [
+const ALLOWED_MODELS = [
+  '@cf/openai/gpt-oss-120b',
+  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
+  '@cf/google/gemma-4-26b-a4b-it',
+  '@cf/qwen/qwen2.5-coder-32b-instruct',
+  '@cf/zhipuai/glm-4.7-flash',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/meta/llama-4-scout-17b-16e-instruct',
   '@cf/meta/llama-3.1-8b-instruct-fast',
+];
+
+const DEFAULT_FALLBACK_ORDER = [
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/openai/gpt-oss-120b',
+  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
   '@cf/meta/llama-4-scout-17b-16e-instruct',
   '@cf/qwen/qwen2.5-coder-32b-instruct',
+  '@cf/meta/llama-3.1-8b-instruct-fast',
 ];
 
 const corsHeaders = {
@@ -18,6 +32,33 @@ const corsHeaders = {
   'Content-Type': 'application/json',
   'Cache-Control': 'no-store',
 };
+
+function extractResponseText(aiRes: any): string {
+  if (!aiRes) return '';
+  if (typeof aiRes === 'string') return aiRes;
+  if (typeof aiRes.response === 'string') return aiRes.response;
+  const msg = aiRes?.choices?.[0]?.message;
+  if (msg) {
+    const main = typeof msg.content === 'string' ? msg.content : '';
+    const think = typeof msg.reasoning_content === 'string' && msg.reasoning_content.trim()
+      ? `<think>\n${msg.reasoning_content.trim()}\n</think>\n\n`
+      : '';
+    if (main) return think + main;
+  }
+  if (typeof aiRes.output_text === 'string') return aiRes.output_text;
+  if (Array.isArray(aiRes.output)) {
+    const parts: string[] = [];
+    for (const item of aiRes.output) {
+      if (Array.isArray(item?.content)) {
+        for (const c of item.content) {
+          if (typeof c?.text === 'string') parts.push(c.text);
+        }
+      }
+    }
+    if (parts.length) return parts.join('\n');
+  }
+  return '';
+}
 
 export async function onRequest(context: { request: Request; env: Env }) {
   const { request, env } = context;
@@ -38,12 +79,13 @@ export async function onRequest(context: { request: Request; env: Env }) {
     const prompt = String(body?.prompt || '').trim();
     const systemPrompt = String(
       body?.systemPrompt ||
-        'You are Savantix STEM Solver. Provide rigorous, concise, first-principles derivations with clean LaTeX math.'
+        'You are Savantix AI. Provide rigorous, concise, first-principles answers with clean Markdown and LaTeX math.'
     );
     const jsonMode = Boolean(body?.jsonMode);
+    const requestedModel = typeof body?.model === 'string' ? body.model.trim() : '';
 
-    if (!prompt) {
-      return new Response(JSON.stringify({ error: 'Prompt is required' }), {
+    if (!prompt && !Array.isArray(body?.messages)) {
+      return new Response(JSON.stringify({ error: 'Prompt or messages required' }), {
         status: 400,
         headers: corsHeaders,
       });
@@ -56,57 +98,67 @@ export async function onRequest(context: { request: Request; env: Env }) {
       );
     }
 
-    let aiRes: any = null;
+    const messages = Array.isArray(body?.messages) && body.messages.length
+      ? body.messages
+      : [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: prompt },
+        ];
+
+    const orderedModels =
+      requestedModel && ALLOWED_MODELS.includes(requestedModel)
+        ? [requestedModel, ...DEFAULT_FALLBACK_ORDER.filter((m) => m !== requestedModel)]
+        : DEFAULT_FALLBACK_ORDER;
+
+    let content = '';
     let usedModel = '';
     let lastErr = '';
 
-    for (const model of MODELS) {
+    for (const model of orderedModels) {
       try {
-        aiRes = await env.AI.run(model, {
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: prompt },
-          ],
-          max_tokens: 1400,
-        });
-        usedModel = model;
-        break;
+        const inputPayload = model.includes('gpt-oss')
+          ? {
+              instructions: systemPrompt,
+              input: prompt || messages.map((m: any) => `${m.role}: ${m.content}`).join('\n\n'),
+              max_output_tokens: 1800,
+            }
+          : {
+              messages,
+              max_tokens: 1800,
+            };
+        const aiRes = await env.AI.run(model, inputPayload);
+        const extracted = extractResponseText(aiRes).trim();
+        if (extracted) {
+          content = extracted;
+          usedModel = model;
+          break;
+        }
       } catch (e: any) {
         lastErr = `${model}: ${e?.message || e}`;
       }
     }
 
-    if (!aiRes) {
+    if (!content) {
       return new Response(
         JSON.stringify({ success: false, error: lastErr || 'All Workers AI models failed' }),
         { status: 502, headers: corsHeaders }
       );
     }
 
-    const content =
-      typeof aiRes?.response === 'string'
-        ? aiRes.response
-        : typeof aiRes?.choices?.[0]?.message?.content === 'string'
-        ? aiRes.choices[0].message.content
-        : typeof aiRes === 'string'
-        ? aiRes
-        : JSON.stringify(aiRes);
-
     if (jsonMode) {
       let parsed: any = null;
+      const stripped = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
       try {
-        const cleaned = content.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        const cleaned = stripped.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
         parsed = JSON.parse(cleaned);
       } catch {
-        const match = content.match(/\{[\s\S]*\}/);
+        const match = stripped.match(/\{[\s\S]*\}/);
         if (match) {
-          try {
-            parsed = JSON.parse(match[0]);
-          } catch {}
+          try { parsed = JSON.parse(match[0]); } catch {}
         }
       }
       return new Response(
-        JSON.stringify({ success: true, provider: 'cloudflare-workers-ai', model: usedModel, json: parsed, text: content }),
+        JSON.stringify({ success: true, provider: 'cloudflare-workers-ai', model: usedModel, json: parsed, text: stripped }),
         { status: 200, headers: corsHeaders }
       );
     }
