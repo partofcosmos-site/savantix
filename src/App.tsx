@@ -14,6 +14,7 @@ const DeepWorkFortress = lazy(() => import('./components/DeepWorkFortress').then
 const ContactFeedback = lazy(() => import('./components/ContactFeedback').then(m => ({ default: m.ContactFeedback })));
 const AttendanceCalculator = lazy(() => import('./components/AttendanceCalculator').then(m => ({ default: m.AttendanceCalculator })));
 const StudyPlanner = lazy(() => import('./components/StudyPlanner').then(m => ({ default: m.StudyPlanner })));
+const CrossAIMCPHub = lazy(() => import('./components/CrossAIMCPHub').then(m => ({ default: m.CrossAIMCPHub })));
 
 const TabFallback = () => (
   <div className="flex items-center justify-center h-64 text-xs text-[var(--sx-ink-muted)]">
@@ -25,6 +26,7 @@ const TAB_ROUTES: Record<ActiveTabType, { path: string; title: string }> = {
   dashboard: { path: '/', title: 'Savantix' },
   pomodoro: { path: '/pomodoro', title: 'Focus Timer — Savantix' },
   analytics: { path: '/analytics', title: 'Analytics — Savantix' },
+  mcp: { path: '/mcp', title: 'Cross-AI MCP — Savantix' },
   attendance: { path: '/attendance', title: 'Attendance — Savantix' },
   planner: { path: '/planner', title: 'Study Planner — Savantix' },
   goals: { path: '/goals', title: 'Goals — Savantix' },
@@ -114,6 +116,7 @@ export default function App() {
                 </div>
               )}
               {activeTab === 'analytics' && <Analytics />}
+              {activeTab === 'mcp' && <CrossAIMCPHub />}
               {activeTab === 'attendance' && <AttendanceCalculator />}
               {activeTab === 'planner' && <StudyPlanner />}
               {activeTab === 'goals' && <Goals />}

@@ -34,6 +34,7 @@ export type ActiveTabType =
   | 'dashboard'
   | 'pomodoro'
   | 'analytics'
+  | 'mcp'
   | 'attendance'
   | 'planner'
   | 'goals'
@@ -114,6 +115,7 @@ export const Layout = ({ children, activeTab, setActiveTab }: LayoutProps) => {
     { id: 'planner', label: 'Planner', icon: CalendarDays },
     { id: 'pomodoro', label: 'Focus', icon: Clock },
     { id: 'analytics', label: 'Analytics', icon: BarChart2 },
+    { id: 'mcp', label: 'Cross-AI MCP', icon: Network },
     { id: 'goals', label: 'Goals', icon: Target },
     { id: 'journal', label: 'Journal', icon: BookOpen },
     { id: 'settings', label: 'Settings', icon: Settings },
