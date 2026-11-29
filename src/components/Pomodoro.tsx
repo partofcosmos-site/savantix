@@ -456,7 +456,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
   }, []);
 
   const handleTrackRestricted = useCallback((restrictedTrack: YouTubeTrack) => {
-    setMessage({ type: 'info', text: `Stream '${restrictedTrack.title}' restricted â€” auto-rotating to fresh non-repeating track...` });
+    setMessage({ type: 'info', text: `Stream '${restrictedTrack.title}' restricted — auto-rotating to fresh non-repeating track...` });
     handleNextYtTrack();
   }, [handleNextYtTrack]);
 
@@ -980,7 +980,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
               </span>
             </div>
             <p className="text-xs text-zinc-400">
-              Flowmodoro Open-Ended Velocity â€¢ Dynamic Rest Scaling (1:5) â€¢ Drift-Free Precision â€¢ Web Audio Synthesizer
+              Flowmodoro Open-Ended Velocity • Dynamic Rest Scaling (1:5) • Drift-Free Precision • Web Audio Synthesizer
             </p>
           </div>
         </div>
@@ -1058,7 +1058,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
             <Clock className="w-4 h-4 text-indigo-300" />
             <span>Classical Pomodoro</span>
             <span className="hidden md:inline text-[11px] text-indigo-200/80 font-normal">
-              (Fixed Intervals â€¢ 25m/50m Countdown)
+              (Fixed Intervals • 25m/50m Countdown)
             </span>
           </button>
 
@@ -1085,7 +1085,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
             <Zap className="w-4 h-4 text-cyan-300" />
             <span>Flowtime / Flowmodoro</span>
             <span className="hidden md:inline text-[11px] text-cyan-200/80 font-normal">
-              (Open-Ended Stopwatch â€¢ Dynamic Break Ratio 1:{flowConfig.focusToBreakRatio})
+              (Open-Ended Stopwatch • Dynamic Break Ratio 1:{flowConfig.focusToBreakRatio})
             </span>
           </button>
 
@@ -1170,7 +1170,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
                       {formatFlowTime(flowElapsedSeconds, flowElapsedSeconds >= 3600)}
                     </div>
                     <p className="text-xs text-zinc-400 mt-2 font-medium">
-                      {flowIsActive ? 'Session running' : flowElapsedSeconds > 0 ? 'Flow Paused â€” Click Play to Resume' : 'Ready to begin open-ended study session'}
+                      {flowIsActive ? 'Session running' : flowElapsedSeconds > 0 ? 'Flow Paused — Click Play to Resume' : 'Ready to begin open-ended study session'}
                     </p>
                   </>
                 ) : (
@@ -1771,7 +1771,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
                           className="opacity-0 group-hover:opacity-100 hover:text-rose-400 p-0.5 text-zinc-500 transition-opacity cursor-pointer"
                           title="Remove tag"
                         >
-                          Ã—
+                          ×
                         </button>
                       </div>
                     ))}
@@ -1817,7 +1817,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
                     { id: 'lofi', label: 'Lo-Fi' },
                     { id: 'classical', label: 'Classical' },
                     { id: 'binaural', label: '40Hz Gamma' },
-                    { id: 'ambient', label: 'Rain CafÃ©' },
+                    { id: 'ambient', label: 'Rain Café' },
                     { id: 'synthwave', label: 'Synthwave' },
                     { id: 'cinematic', label: 'Cosmic' }
                   ].map(cat => (
@@ -1864,7 +1864,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
                         >
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-semibold text-zinc-200 truncate">{track.title}</div>
-                            <div className="text-[10px] text-zinc-400 truncate">{track.artist} â€¢ {track.tag}</div>
+                            <div className="text-[10px] text-zinc-400 truncate">{track.artist} • {track.tag}</div>
                           </div>
                           <button
                             type="button"
@@ -2048,7 +2048,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
                             </div>
                             <div className="flex items-center gap-2 mt-0.5 text-[10px] text-zinc-500">
                               <span className="text-indigo-400">{t.subject}</span>
-                              <span>â€¢</span>
+                              <span>•</span>
                               <span>{t.completedPomodoros}/{t.estimatedPomodoros}</span>
                               {isTaskActive && (
                                 <span className="text-cyan-400 font-bold ml-1">â— Active Target</span>
@@ -2404,7 +2404,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
                   <Target className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-zinc-100">Session Complete â€” Save to Study Logs?</h3>
+                  <h3 className="text-base font-bold text-zinc-100">Session Complete — Save to Study Logs?</h3>
                   <p className="text-xs text-zinc-400">Review & confirm details before adding to your Streak & Heatmap.</p>
                 </div>
               </div>
@@ -2452,7 +2452,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
                 <label className="text-xs font-semibold text-zinc-300 block mb-1.5">Topic / Chapter</label>
                 <input
                   type="text"
-                  placeholder="e.g. Rotational Dynamics â€” Moment of Inertia"
+                  placeholder="e.g. Rotational Dynamics — Moment of Inertia"
                   value={sessionLogData.topic}
                   onChange={(e) => setSessionLogData(prev => ({ ...prev, topic: e.target.value }))}
                   className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
