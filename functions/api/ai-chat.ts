@@ -6,22 +6,25 @@ interface Env {
 
 const ALLOWED_MODELS = [
   '@cf/openai/gpt-oss-120b',
-  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
+  '@cf/openai/gpt-oss-20b',
+  '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
+  '@cf/deepseek-ai/deepseek-v4-pro-0813',
+  '@cf/qwen/qwen3.8-27b',
+  '@cf/moonshotai/kimi-k2.7',
+  '@cf/moonshotai/kimi-k2.6',
   '@cf/google/gemma-4-26b-a4b-it',
-  '@cf/qwen/qwen2.5-coder-32b-instruct',
-  '@cf/zhipuai/glm-4.7-flash',
   '@cf/mistralai/mistral-small-3.1-24b-instruct',
-  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   '@cf/meta/llama-4-scout-17b-16e-instruct',
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   '@cf/meta/llama-3.1-8b-instruct-fast',
 ];
 
 const DEFAULT_FALLBACK_ORDER = [
-  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   '@cf/openai/gpt-oss-120b',
-  '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b',
+  '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/google/gemma-4-26b-a4b-it',
   '@cf/meta/llama-4-scout-17b-16e-instruct',
-  '@cf/qwen/qwen2.5-coder-32b-instruct',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
   '@cf/meta/llama-3.1-8b-instruct-fast',
 ];
 
@@ -40,10 +43,10 @@ function extractResponseText(aiRes: any): string {
   const msg = aiRes?.choices?.[0]?.message;
   if (msg) {
     const main = typeof msg.content === 'string' ? msg.content : '';
-    const think = typeof msg.reasoning_content === 'string' && msg.reasoning_content.trim()
-      ? `<think>\n${msg.reasoning_content.trim()}\n</think>\n\n`
-      : '';
+    const rawThink = typeof msg.reasoning_content === 'string' ? msg.reasoning_content.trim() : '';
+    const think = rawThink ? `<think>\n${rawThink}\n</think>\n\n` : '';
     if (main) return think + main;
+    if (rawThink) return rawThink;
   }
   if (typeof aiRes.output_text === 'string') return aiRes.output_text;
   if (Array.isArray(aiRes.output)) {
