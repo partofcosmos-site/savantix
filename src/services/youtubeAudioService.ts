@@ -41,386 +41,25 @@ export const DEFAULT_USER_TAGS: string[] = [
 ];
 
 export const CURATED_FOCUS_TRACKS: YouTubeTrack[] = [
-  // ─── ANIME & GHIBLI STUDY MUSIC ───────────────────────────────────────
-  {
-    id: 'yt_anime_ghibli_piano',
-    title: 'Studio Ghibli Relaxing Piano Collection (Spirited Away, Howls)',
-    artist: 'Animenz & Theishter Studio',
-    category: 'anime',
-    youtubeId: 'tfBVp0Zi2iE',
-    tag: 'Ghibli Piano',
-    duration: '2h 00m'
-  },
-  {
-    id: 'yt_anime_lofi_beats',
-    title: 'Anime Lofi Beats to Study/Relax to (Naruto, AOT, Demon Slayer)',
-    artist: 'Anime Vibe Chill',
-    category: 'anime',
-    youtubeId: 'jfKfPfyJRdk',
-    tag: 'Anime Chillhop',
-    duration: '24/7 Live'
-  },
-  {
-    id: 'yt_anime_naruto_peaceful',
-    title: 'Naruto Peaceful & Emotional Soundtracks (Sadness & Sorrow, Wind)',
-    artist: 'Toshio Masuda / Yasuharu Takanashi',
-    category: 'anime',
-    youtubeId: 'mIYzp5rcTvU',
-    tag: 'Naruto Flow',
-    duration: '1h 45m'
-  },
-  {
-    id: 'yt_anime_your_name_piano',
-    title: 'Your Name (Kimi no Na wa) Complete Piano OST Collection',
-    artist: 'RADWIMPS Piano Suite',
-    category: 'anime',
-    youtubeId: '4Tr0otuiQuU',
-    tag: 'Your Name',
-    duration: '1h 15m'
-  },
-  {
-    id: 'yt_anime_aot_calm',
-    title: 'Attack on Titan Calm & Acoustic Suite (Call of Silence, Vogel)',
-    artist: 'Hiroyuki Sawano Acoustic',
-    category: 'anime',
-    youtubeId: '9E6b3swbnWg',
-    tag: 'AOT Ambient',
-    duration: '1h 30m'
-  },
-  {
-    id: 'yt_anime_violet_evergarden',
-    title: 'Violet Evergarden Relaxing Orchestral & Piano Soundscapes',
-    artist: 'Evan Call Orchestral',
-    category: 'anime',
-    youtubeId: 'Rb0UmrCXxVA',
-    tag: 'Evergarden',
-    duration: '2h 00m'
-  },
-  {
-    id: 'yt_anime_suzume_weathering',
-    title: 'Suzume & Weathering With You Gentle Piano Melodies',
-    artist: 'Makoto Shinkai Soundtracks',
-    category: 'anime',
-    youtubeId: '2OEL4P1Rz04',
-    tag: 'Shinkai Piano',
-    duration: '2h 30m'
-  },
-  {
-    id: 'yt_anime_jujutsu_chill',
-    title: 'Jujutsu Kaisen & Demon Slayer Lo-Fi Study Beats',
-    artist: 'Lofi Records',
-    category: 'anime',
-    youtubeId: '1fueZCTYkpA',
-    tag: 'JJK Lo-Fi',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_anime_demon_slayer_battle',
-    title: 'Demon Slayer: Kimetsu no Yaiba Epic Battle & Fighting OST Suite (Gurenge, Mugen Train)',
-    artist: 'Go Shiina & Yuki Kajiura',
-    category: 'anime',
-    youtubeId: '1fueZCTYkpA',
-    tag: 'Demon Slayer Fight',
-    duration: '2h 15m'
-  },
-  {
-    id: 'yt_anime_naruto_fighting_spirit',
-    title: 'Naruto: Strong and Strike & The Raising Fighting Spirit (Epic Battle Suite)',
-    artist: 'Toshio Masuda / Yasuharu Takanashi',
-    category: 'anime',
-    youtubeId: 'mIYzp5rcTvU',
-    tag: 'Fighting Spirit',
-    duration: '1h 50m'
-  },
-  {
-    id: 'yt_anime_aot_battle_theme',
-    title: 'Attack on Titan: YouSeeBIGGIRL / T:T & Ashes on The Fire (Epic Battle Mix)',
-    artist: 'Hiroyuki Sawano & Kohta Yamamoto',
-    category: 'anime',
-    youtubeId: '9E6b3swbnWg',
-    tag: 'AOT Fight',
-    duration: '2h 00m'
-  },
-  {
-    id: 'yt_anime_bleach_battle',
-    title: 'Bleach: Number One & Stand Up Be Strong (Orchestral Battle Theme)',
-    artist: 'Shiro Sagisu',
-    category: 'anime',
-    youtubeId: 'Rb0UmrCXxVA',
-    tag: 'Bleach Battle',
-    duration: '1h 30m'
-  },
-
-  // ─── GAMING OST & IMMERSIVE SOUNDSCAPES ────────────────────────────────
-  {
-    id: 'yt_game_minecraft_c418',
-    title: 'Minecraft Volume Alpha & Beta Relaxing Ambient Music',
-    artist: 'C418',
-    category: 'gaming',
-    youtubeId: 'Dg0IjOzopYU',
-    tag: 'Minecraft C418',
-    duration: '3h 20m'
-  },
-  {
-    id: 'yt_game_zelda_botw',
-    title: 'Zelda: Breath of the Wild & Tears of the Kingdom Ambience',
-    artist: 'Nintendo Sound Team',
-    category: 'gaming',
-    youtubeId: 'hlWiI4xVXKY',
-    tag: 'Zelda Ambient',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_game_hollow_knight',
-    title: 'Hollow Knight Peaceful Ambience (Dirtmouth, Resting Grounds)',
-    artist: 'Christopher Larkin',
-    category: 'gaming',
-    youtubeId: '77ZozI0rw7w',
-    tag: 'Hollow Knight',
-    duration: '2h 30m'
-  },
-  {
-    id: 'yt_game_nier_automata',
-    title: 'NieR: Automata Peaceful Sleep & City Ruins Acoustic',
-    artist: 'Keiichi Okabe',
-    category: 'gaming',
-    youtubeId: 'WPni755-Krg',
-    tag: 'NieR Ambient',
-    duration: '2h 00m'
-  },
-  {
-    id: 'yt_game_persona5_rain',
-    title: 'Persona 5: Beneath the Mask & Coffee Shop Rainy Night',
-    artist: 'Shoji Meguro Instrumental',
-    category: 'gaming',
-    youtubeId: 'q76bMs-NwRk',
-    tag: 'Persona 5 Chill',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_game_genshin_peaceful',
-    title: 'Genshin Impact Peaceful Orchestral Music (Mondstadt, Fontaine)',
-    artist: 'HOYO-MiX',
-    category: 'gaming',
-    youtubeId: 'jgpJVI3tDbY',
-    tag: 'HOYO-MiX',
-    duration: '3h 00m'
-  },
-
-  // ─── LO-FI & CHILLHOP ────────────────────────────────────────────────
-  {
-    id: 'yt_lofi_morning_coffee',
-    title: 'Morning Coffee [lofi hip hop]',
-    artist: 'Lofi Girl',
-    category: 'lofi',
-    youtubeId: '1fueZCTYkpA',
-    tag: 'Morning Flow',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_lofi_4am_session',
-    title: '4 A.M Study Session [lofi hip hop]',
-    artist: 'Lofi Girl',
-    category: 'lofi',
-    youtubeId: 'TURbeWK2wwg',
-    tag: 'Flow State',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_lofi_1am_session',
-    title: '1 A.M Study Session [lofi hip hop]',
-    artist: 'Lofi Girl',
-    category: 'lofi',
-    youtubeId: 'lTRiuFIWV54',
-    tag: 'Midnight Vibe',
-    duration: '3h 15m'
-  },
-  {
-    id: 'yt_lofi_codefi',
-    title: 'code-fi / lofi beats to code/relax to',
-    artist: 'The AMP Channel',
-    category: 'lofi',
-    youtubeId: 'f02mOEt11OQ',
-    tag: 'Coding Flow',
-    duration: '2h 30m'
-  },
-  {
-    id: 'yt_lofi_radio',
-    title: 'lofi hip hop radio beats to relax/study to',
-    artist: 'Lofi Girl',
-    category: 'lofi',
-    youtubeId: 'jfKfPfyJRdk',
-    tag: 'Chillhop Focus',
-    duration: '24/7 Live'
-  },
-  {
-    id: 'yt_lofi_calm_piano',
-    title: 'calm piano radio peaceful piano music',
-    artist: 'Abao in Tokyo',
-    category: 'lofi',
-    youtubeId: 'tfBVp0Zi2iE',
-    tag: 'Peaceful Piano',
-    duration: '24/7 Live'
-  },
-
-  // ─── CLASSICAL & BAROQUE STEM FOCUS ──────────────────────────────────
-  {
-    id: 'yt_classical_reading',
-    title: 'Classical Music for Reading - Mozart, Chopin, Debussy',
-    artist: 'HALIDONMUSIC',
-    category: 'classical',
-    youtubeId: 'mIYzp5rcTvU',
-    tag: 'Classical Focus',
-    duration: '2h 15m'
-  },
-  {
-    id: 'yt_classical_mozart_cognitive',
-    title: 'The Best of Mozart for Cognitive Concentration',
-    artist: 'HALIDONMUSIC',
-    category: 'classical',
-    youtubeId: 'Rb0UmrCXxVA',
-    tag: 'Mozart Effect',
-    duration: '2h 00m'
-  },
-  {
-    id: 'yt_classical_moonlight',
-    title: 'Beethoven - Moonlight Sonata (FULL Masterpiece)',
-    artist: 'andrea romano',
-    category: 'classical',
-    youtubeId: '4Tr0otuiQuU',
-    tag: 'Sonata Focus',
-    duration: '15m'
-  },
-  {
-    id: 'yt_classical_chopin_nocturne',
-    title: 'Chopin - Nocturne op.9 No.2 in E Flat Major',
-    artist: 'andrea romano',
-    category: 'classical',
-    youtubeId: '9E6b3swbnWg',
-    tag: 'Nocturnes',
-    duration: '30m'
-  },
-  {
-    id: 'yt_classical_best_of',
-    title: 'The Best of Classical Music Mozart, Beethoven, Bach, Vivaldi',
-    artist: 'Just Instrumental Music',
-    category: 'classical',
-    youtubeId: 'jgpJVI3tDbY',
-    tag: 'Baroque Flow',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_classical_four_seasons',
-    title: 'Four Seasons ~ Antonio Vivaldi (Complete Concertos)',
-    artist: 'Evan Bennet',
-    category: 'classical',
-    youtubeId: 'GRxofEmo3HA',
-    tag: 'Four Seasons',
-    duration: '42m'
-  },
-
-  // ─── BINAURAL BEATS & 40HZ GAMMA ─────────────────────────────────────
-  {
-    id: 'yt_binaural_alpha',
-    title: 'Study Music Alpha Waves: Relaxing Studying Music & Brain Power',
-    artist: 'Yellow Brick Cinema',
-    category: 'binaural',
-    youtubeId: 'WPni755-Krg',
-    tag: 'Alpha Waves',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_binaural_sunny_mornings',
-    title: 'Sunny Mornings: Relaxing Piano & Acoustic Guitar for Study',
-    artist: 'Soothing Relaxation',
-    category: 'binaural',
-    youtubeId: 'hlWiI4xVXKY',
-    tag: 'Acoustic Focus',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_binaural_piano_water',
-    title: 'Soothing Relaxation: Relaxing Piano Music & Water Sounds',
-    artist: 'Soothing Relaxation',
-    category: 'binaural',
-    youtubeId: '77ZozI0rw7w',
-    tag: 'Piano Flow',
-    duration: '3h 00m'
-  },
-
-  // ─── AMBIENT RAIN, THUNDER & FIREPLACE ────────────────────────────────
-  {
-    id: 'yt_ambient_heavy_rain',
-    title: 'Rain Sound On Window with Thunder Sounds (Heavy Rain Study)',
-    artist: 'Relaxing Ambience ASMR',
-    category: 'ambient',
-    youtubeId: 'mPZkdNFkNps',
-    tag: 'Rain & Thunder',
-    duration: '8h 00m'
-  },
-  {
-    id: 'yt_ambient_night_rain',
-    title: '3 Hours of Gentle Night Rain for Sleeping & Deep Study',
-    artist: 'The Relaxed Guy',
-    category: 'ambient',
-    youtubeId: 'q76bMs-NwRk',
-    tag: 'Gentle Rain',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_ambient_fireplace',
-    title: 'Fireplace Ambience – Cozy Fire for Relaxation & Reading',
-    artist: 'Fireplace Atmosphere',
-    category: 'ambient',
-    youtubeId: 'L_LUpnjgPso',
-    tag: 'Fireplace Warmth',
-    duration: '3h 00m'
-  },
-  {
-    id: 'yt_ambient_waterfall',
-    title: 'Natural Calm Forest Waterfall & Gentle Stream for Study',
-    artist: 'johnnielawson',
-    category: 'ambient',
-    youtubeId: 'eKFTSSKCzWA',
-    tag: 'Forest Stream',
-    duration: '8h 00m'
-  },
-
-  // ─── SYNTHWAVE & CYBERPUNK ────────────────────────────────────────────
-  {
-    id: 'yt_synthwave_radio',
-    title: 'synthwave radio beats to chill/game to',
-    artist: 'Lofi Girl',
-    category: 'synthwave',
-    youtubeId: '4xDzrJKXOOY',
-    tag: 'Cyberpunk Flow',
-    duration: '24/7 Live'
-  },
-  {
-    id: 'yt_synthwave_good_life',
-    title: 'The Good Life Radio • 24/7 Live Radio | Chillout & Study',
-    artist: 'Sensual Musique',
-    category: 'synthwave',
-    youtubeId: '36YnV9STBqc',
-    tag: 'Chillhouse Vibe',
-    duration: '24/7 Live'
-  },
-
-  // ─── CINEMATIC & COSMIC ──────────────────────────────────────────────
-  {
-    id: 'yt_cinematic_hidden_valley',
-    title: 'The Hidden Valley: Ambient Relaxing Music for Flow State',
-    artist: 'Soothing Relaxation',
-    category: 'cinematic',
-    youtubeId: '2OEL4P1Rz04',
-    tag: 'Cosmic Flow',
-    duration: '3h 00m'
-  }
+  { id: 'yt_lofi_radio', title: 'lofi hip hop radio - beats to relax/study to', artist: 'Lofi Girl', category: 'lofi', youtubeId: 'jfKfPfyJRdk', tag: '24/7 Live', duration: 'Live' },
+  { id: 'yt_lofi_morning', title: 'Morning Coffee [lofi hip hop]', artist: 'Lofi Girl', category: 'lofi', youtubeId: '1fueZCTYkpA', tag: 'Lofi Beats', duration: '3h 00m' },
+  { id: 'yt_lofi_1am', title: '1 A.M Study Session [lofi hip hop]', artist: 'Lofi Girl', category: 'lofi', youtubeId: 'lTRiuFIWV54', tag: 'Night Flow', duration: '1h 01m' },
+  { id: 'yt_lofi_4am', title: '4 A.M Study Session [lofi hip hop]', artist: 'Lofi Girl', category: 'lofi', youtubeId: 'TURbeWK2wwg', tag: 'Late Night', duration: '1h 00m' },
+  { id: 'yt_lofi_codefi', title: 'code-fi / lofi beats to code/relax to', artist: 'The AMP Channel', category: 'lofi', youtubeId: 'f02mOEt11OQ', tag: 'Coding Flow', duration: '1h 00m' },
+  { id: 'yt_lofi_chillhop', title: 'lofi hip hop radio - beats to study/relax to', artist: 'Chillhop Music', category: 'lofi', youtubeId: '7NOSDKb0HlU', tag: 'Chillhop', duration: 'Live' },
+  { id: 'yt_lofi_best2021', title: 'Best of lofi hip hop 2021 [beats to relax/study to]', artist: 'Lofi Girl', category: 'lofi', youtubeId: 'n61ULEU7CO0', tag: 'Lofi Mix', duration: '2h 00m' },
+  { id: 'yt_game_minecraft', title: 'Minecraft Volume Alpha - Full Album', artist: 'C418', category: 'gaming', youtubeId: 'Dg0IjOzopYU', tag: 'Minecraft C418', duration: '59m' },
+  { id: 'yt_classical_moonlight', title: 'Beethoven - Moonlight Sonata (FULL)', artist: 'Classical Piano', category: 'classical', youtubeId: '4Tr0otuiQuU', tag: 'Beethoven', duration: '15m' },
+  { id: 'yt_classical_chopin', title: 'Chopin - Nocturne op.9 No.2', artist: 'Classical Piano', category: 'classical', youtubeId: '9E6b3swbnWg', tag: 'Chopin', duration: '4m' },
+  { id: 'yt_classical_mozart', title: 'Mozart - Classical Music for Brain Power', artist: 'HALIDONMUSIC', category: 'classical', youtubeId: 'Rb0UmrCXxVA', tag: 'Mozart', duration: '2h 00m' },
+  { id: 'yt_ambient_rain', title: 'Rain Sound and Rainforest Animals Sound - Relaxing Sleep', artist: 'Nature Sounds', category: 'ambient', youtubeId: 'q76bMs-NwRk', tag: 'Rain Sounds', duration: '10h 00m' },
+  { id: 'yt_ambient_piano', title: 'Relaxing Piano Music & Water Sounds for Stress Relief', artist: 'Soothing Relaxation', category: 'ambient', youtubeId: 'hlWiI4xVXKY', tag: 'Calm Piano', duration: '3h 00m' },
+  { id: 'yt_stem_3b1b', title: 'The essence of calculus', artist: '3Blue1Brown', category: 'cinematic', youtubeId: 'WUvTyaaNkzM', tag: 'Math Visuals', duration: '17m' }
 ];
 
 export class YouTubeAudioService {
   private static YT_API_KEY_STORAGE = 'savantix_google_yt_api_key_v1';
-  private static BAD_VIDEOS_STORAGE = 'savantix_bad_yt_ids_v1';
+  private static BAD_VIDEOS_STORAGE = 'savantix_bad_yt_ids_v2';
   private static CUSTOM_TRACKS_STORAGE = 'savantix_custom_yt_tracks_v1';
   private static RECENT_TRACKS_STORAGE = 'savantix_recent_played_yt_v1';
   private static USER_TAGS_STORAGE = 'savantix_user_custom_yt_tags_v1';
@@ -699,7 +338,9 @@ export class YouTubeAudioService {
    * 4. Multi-token weighted fuzzy matcher against built-in 40+ track library
    * 5. Fallback category routing
    */
-  public static async searchTracks(query: string): Promise<YouTubeTrack[]> {
+  private static memSearchCache: Map<string, { ts: number; items: YouTubeTrack[] }> = new Map();
+
+  public static async searchTracks(query: string, signal?: AbortSignal): Promise<YouTubeTrack[]> {
     const q = query.trim();
     const healthy = this.getHealthyTracks();
     if (!q) return healthy;
@@ -711,21 +352,23 @@ export class YouTubeAudioService {
       return [directTrack, ...healthy.filter(t => t.youtubeId !== directTrack.youtubeId)];
     }
 
-    // Check search cache in localStorage
-    const cacheKey = `savantix_cache_${q.toLowerCase()}`;
-    try {
-      const cached = localStorage.getItem(cacheKey);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
+    // Short 5-min in-memory cache (never stale across sessions)
+    const cacheKey = q.toLowerCase();
+    const memHit = this.memSearchCache.get(cacheKey);
+    if (memHit && Date.now() - memHit.ts < 300000) return memHit.items;
 
-    // 2. Open Live YouTube Search via Vercel Serverless Function /api/yt-search
+    // 2. Open Live YouTube Search via Cloudflare Pages Function /api/yt-search
     try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 7500);
+      if (signal) {
+        if (signal.aborted) { clearTimeout(timer); return []; }
+        signal.addEventListener('abort', () => ctrl.abort(), { once: true });
+      }
       const apiRes = await fetch(`/api/yt-search?q=${encodeURIComponent(q)}`, {
-        signal: AbortSignal.timeout(4500)
+        signal: ctrl.signal
       });
+      clearTimeout(timer);
       if (apiRes.ok) {
         const data = await apiRes.json();
         if (Array.isArray(data.results) && data.results.length > 0) {
@@ -743,9 +386,7 @@ export class YouTubeAudioService {
             }));
 
           if (cleanResults.length > 0) {
-            try {
-              localStorage.setItem(cacheKey, JSON.stringify(cleanResults));
-            } catch {}
+            this.memSearchCache.set(cacheKey, { ts: Date.now(), items: cleanResults });
             return cleanResults;
           }
         }

@@ -44,6 +44,7 @@ import {
 import { useAppContext } from '../context/AppContext';
 import TriageMode from './TriageMode';
 import { DistractionFreeYouTubePlayer } from './DistractionFreeYouTubePlayer';
+import { LiveStudyRoomCard } from './LiveStudyRoomCard';
 import { format } from 'date-fns';
 import { 
   pomodoroAudio, 
@@ -310,32 +311,62 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
   const [userCustomTags, setUserCustomTags] = useState<string[]>(() => YouTubeAudioService.getUserCustomTags());
   const [newTagInput, setNewTagInput] = useState<string>('');
   const [isAddingTag, setIsAddingTag] = useState<boolean>(false);
+  const ytSearchAbortRef = useRef<AbortController | null>(null);
+  const ytSearchSeqRef = useRef<number>(0);
 
   const handleToggleAutoLoop = useCallback(() => {
     setAutoLoop(prev => !prev);
   }, []);
 
+  const runSafeYtSearch = useCallback(async (rawQuery: string) => {
+    const query = rawQuery.trim();
+    if (ytSearchAbortRef.current) {
+      try { ytSearchAbortRef.current.abort(); } catch {}
+    }
+    const seq = ++ytSearchSeqRef.current;
+    if (!query) {
+      setIsYtSearching(false);
+      setYtTracks(YouTubeAudioService.getTracksByCategory(ytCategoryFilter as any));
+      return;
+    }
+    const ctrl = new AbortController();
+    ytSearchAbortRef.current = ctrl;
+    setYtCategoryFilter('all');
+    setIsYtSearching(true);
+    try {
+      const results = await YouTubeAudioService.searchTracks(query, ctrl.signal);
+      if (seq !== ytSearchSeqRef.current || ctrl.signal.aborted) return;
+      if (results.length > 0) {
+        setYtTracks(results);
+        setMessage({ type: 'success', text: `Found ${results.length} YouTube tracks for "${query}"` });
+      } else {
+        setYtTracks([]);
+        setMessage({ type: 'info', text: `No exact YouTube matches for "${query}". Try another term or paste a direct URL.` });
+      }
+    } catch {
+      if (seq !== ytSearchSeqRef.current || ctrl.signal.aborted) return;
+      setYtTracks(YouTubeAudioService.getHealthyTracks());
+    } finally {
+      if (seq === ytSearchSeqRef.current) setIsYtSearching(false);
+    }
+  }, [ytCategoryFilter]);
+
   const handleSelectCategory = useCallback((catId: string) => {
+    if (ytSearchAbortRef.current) {
+      try { ytSearchAbortRef.current.abort(); } catch {}
+    }
+    ytSearchSeqRef.current += 1;
+    setIsYtSearching(false);
     setYtCategoryFilter(catId);
     setYtSearchQuery('');
     const fresh = YouTubeAudioService.getTracksByCategory(catId as any);
     setYtTracks(fresh);
-    // Crucial: The currently playing song continues playing in the background uninterrupted!
   }, []);
 
   const handleSelectQuickTag = async (tag: string) => {
     const cleanTag = tag.replace(/^[^\w\s]+/, '').trim();
     setYtSearchQuery(cleanTag);
-    setYtCategoryFilter('all');
-    setIsYtSearching(true);
-    try {
-      const results = await YouTubeAudioService.searchTracks(cleanTag);
-      setYtTracks(results);
-    } catch {
-      setYtTracks(YouTubeAudioService.getHealthyTracks());
-    } finally {
-      setIsYtSearching(false);
-    }
+    await runSafeYtSearch(cleanTag);
   };
 
   const handleAddUserTag = (e: React.FormEvent) => {
@@ -379,27 +410,7 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
 
   const handleYtSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const query = ytSearchQuery.trim();
-    if (!query) {
-      setYtTracks(YouTubeAudioService.getTracksByCategory(ytCategoryFilter as any));
-      return;
-    }
-    setYtCategoryFilter('all'); // Clear category filter so search results show directly
-    setIsYtSearching(true);
-    try {
-      const results = await YouTubeAudioService.searchTracks(query);
-      setYtTracks(results);
-      if (results.length > 0) {
-        setMessage({ type: 'success', text: `Found ${results.length} focus tracks for "${query}"` });
-      } else {
-        setMessage({ type: 'info', text: `No specific video matches for "${query}". Showing recommended focus tracks.` });
-        setYtTracks(YouTubeAudioService.getHealthyTracks());
-      }
-    } catch {
-      setYtTracks(YouTubeAudioService.getHealthyTracks());
-    } finally {
-      setIsYtSearching(false);
-    }
+    await runSafeYtSearch(ytSearchQuery);
   };
 
   const handleShuffleYtTracks = useCallback(() => {
@@ -1902,6 +1913,17 @@ export const Pomodoro: React.FC<PomodoroProps> = ({ isFortressMode, setIsFortres
             )}
 
           </div>
+
+          {/* Live WebRTC Study Call Room */}
+          <LiveStudyRoomCard
+            onJoinCall={() => {
+              setIsYtPlaying(false);
+              if (pomodoroAudio.getIsPlaying()) {
+                pomodoroAudio.pause();
+                setIsAudioPlaying(false);
+              }
+            }}
+          />
 
           {/* Pomodoro Task Checklist Card */}
           <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-md p-6 shadow-2xl space-y-4">

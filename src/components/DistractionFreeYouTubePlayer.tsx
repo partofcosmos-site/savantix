@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, memo, useCallback, useState } from 'react';
-import { ExternalLink, SkipForward, Brain, ShieldCheck, Repeat, Volume2, VolumeX, Sparkles, Wand2 } from 'lucide-react';
+import { ExternalLink, SkipForward, Brain, ShieldCheck, Repeat, Wand2 } from 'lucide-react';
 import { YouTubeTrack, YouTubeAudioService } from '../services/youtubeAudioService';
 
 interface DistractionFreeYouTubePlayerProps {
@@ -32,8 +32,7 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
   const onTrackRestrictedRef = useRef(onTrackRestricted);
   const onNextTrackRef = useRef(onNextTrack);
   const autoLoopRef = useRef(autoLoop);
-  const [playerVolume, setPlayerVolume] = useState<number>(100);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [playerVolume] = useState<number>(100);
   const [isFading, setIsFading] = useState<boolean>(false);
 
   useEffect(() => {
@@ -77,7 +76,6 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
   // 3. Manage Playback via postMessage API (playVideo / pauseVideo)
   useEffect(() => {
     if (!iframeRef.current || !iframeRef.current.contentWindow) return;
-
     try {
       const command = isPlaying ? 'playVideo' : 'pauseVideo';
       iframeRef.current.contentWindow.postMessage(
@@ -98,7 +96,7 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
     } catch {}
   }, []);
 
-  // 5. Gentle Fade-Out Controller (like someone peacefully leaving the room)
+  // 5. Gentle Fade-Out Controller
   const handleFadeOut = useCallback(() => {
     if (isFading || !isPlaying) return;
     setIsFading(true);
@@ -114,15 +112,16 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
         clearInterval(interval);
         setIsFading(false);
         if (onPlayPause) onPlayPause();
-        postVolume(playerVolume); // Reset volume state for next play
+        postVolume(playerVolume);
       }
     }, stepTime);
   }, [isFading, isPlaying, playerVolume, postVolume, onPlayPause]);
 
-  // 6. Centralized Event Listener: Anti-Algorithm Loop & Error Interceptor
+  // 6. Strict Event Listener: ONLY skip on real YouTube onError events (NEVER on onStateChange PAUSED=2 or CUED=5!)
   useEffect(() => {
     const handleWindowMessage = (event: MessageEvent) => {
       try {
+        if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) return;
         let data = event.data;
         if (typeof data === 'string') {
           try {
@@ -136,7 +135,6 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
         // Catch End-Of-Video (State 0): Prevent YouTube auto-playing random algorithm content
         if (data.event === 'onStateChange' && (data.info === 0 || data.data === 0)) {
           if (autoLoopRef.current && iframeRef.current?.contentWindow) {
-            // Instant seamless replay of current study stream
             iframeRef.current.contentWindow.postMessage(
               JSON.stringify({ event: 'command', func: 'seekTo', args: [0, true] }),
               '*'
@@ -146,29 +144,32 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
               '*'
             );
           } else if (onNextTrackRef.current) {
-            // Auto-advance to the next study track in user's queue
             onNextTrackRef.current();
           }
           return;
         }
 
-        // Extract error codes (2: invalid param, 5: html5 error, 100: not found, 101/150: embedding disabled)
+        // STRICT ERROR CHECK: ONLY trigger on actual YouTube onError events or explicit info.errorCode!
+        // Previously, checking ERROR_CODES.has(data.info) caught onStateChange PAUSED (2) and CUED (5) and skipped valid videos!
         let errorCode: number | null = null;
-        if (typeof data.data === 'number' && ERROR_CODES.has(data.data)) {
-          errorCode = data.data;
-        } else if (typeof data.info === 'number' && ERROR_CODES.has(data.info)) {
-          errorCode = data.info;
-        } else if (data.info && typeof data.info === 'object' && typeof data.info.errorCode === 'number' && ERROR_CODES.has(data.info.errorCode)) {
+        if (data.event === 'onError') {
+          const code = typeof data.info === 'number' ? data.info : (typeof data.data === 'number' ? data.data : 150);
+          if (ERROR_CODES.has(code)) errorCode = code;
+        } else if (
+          data.event === 'infoDelivery' &&
+          data.info &&
+          typeof data.info === 'object' &&
+          typeof data.info.errorCode === 'number' &&
+          ERROR_CODES.has(data.info.errorCode)
+        ) {
           errorCode = data.info.errorCode;
-        } else if (data.event === 'onError') {
-          errorCode = typeof data.data === 'number' ? data.data : (typeof data.info === 'number' ? data.info : 150);
         }
 
         if (errorCode !== null && trackRef.current) {
           const badTrack = trackRef.current;
-          console.warn(`[Savantix Focus Engine] YouTube stream '${badTrack.title}' (${badTrack.youtubeId}) restricted by creator (code: ${errorCode}). Auto-skipping to non-repeating fresh track...`);
+          console.warn(`[Savantix Focus Engine] YouTube stream '${badTrack.title}' (${badTrack.youtubeId}) failed with error code ${errorCode}. Skipping...`);
           YouTubeAudioService.reportBadVideoId(badTrack.youtubeId);
-          
+
           if (onTrackRestrictedRef.current) {
             onTrackRestrictedRef.current(badTrack);
           } else if (onNextTrackRef.current) {
@@ -184,12 +185,10 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
 
   if (!track) return null;
 
-  // Build clean anti-algorithm embed URL with loop=1&playlist={id}
-  const embedUrl = YouTubeAudioService.getEmbedUrl(track.youtubeId, true, autoLoop);
+  const embedUrl = YouTubeAudioService.getEmbedUrl(track.youtubeId, isPlaying, autoLoop);
 
   return (
     <div className="space-y-2">
-      {/* Distraction-Free Kiosk Video Viewport */}
       <div className="w-full aspect-video rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-950 shadow-inner relative group">
         <iframe
           ref={iframeRef}
@@ -199,18 +198,17 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
           className="w-full h-full border-0 pointer-events-auto"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerPolicy="strict-origin-when-cross-origin"
-          allowFullScreen={false}
+          allowFullScreen
           onLoad={handleIframeLoad}
         />
       </div>
 
-      {/* Stream Meta & Player Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold text-zinc-100 truncate flex items-center gap-1.5">
             <span>{track.title}</span>
             <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              <ShieldCheck className="w-2.5 h-2.5" /> Ad-Filtered
+              <ShieldCheck className="w-2.5 h-2.5" /> Exact Match
             </span>
           </div>
           <div className="text-[10px] text-zinc-400 truncate mt-0.5 flex items-center gap-2">
@@ -219,7 +217,6 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Loop / Auto-Next Toggle */}
           {onToggleAutoLoop && (
             <button
               type="button"
@@ -229,20 +226,19 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
                   ? 'bg-rose-600/20 text-rose-300 border-rose-500/40'
                   : 'bg-zinc-800 text-zinc-400 border-zinc-700/60 hover:text-zinc-200'
               }`}
-              title={autoLoop ? 'Loop current track infinitely (No external ads/videos)' : 'Auto-advance to next study track'}
+              title={autoLoop ? 'Loop current track infinitely' : 'Auto-advance to next study track'}
             >
               <Repeat className="w-3 h-3" />
               <span>{autoLoop ? 'Loop 1' : 'Queue'}</span>
             </button>
           )}
 
-          {/* Smooth Fade-Out Button */}
           <button
             type="button"
             onClick={handleFadeOut}
             disabled={isFading || !isPlaying}
             className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-amber-900/40 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-40"
-            title="Smoothly fade out audio like someone gently leaving the room"
+            title="Smoothly fade out audio"
           >
             <Wand2 className={`w-3 h-3 ${isFading ? 'animate-spin' : ''}`} />
             <span>Fade</span>
@@ -253,7 +249,7 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
             target="_blank"
             rel="noopener noreferrer"
             className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/60 transition-colors flex items-center gap-1"
-            title="Open in new tab"
+            title="Open on YouTube"
           >
             <ExternalLink className="w-3 h-3" />
             Open
@@ -264,7 +260,7 @@ export const DistractionFreeYouTubePlayer = memo(function DistractionFreeYouTube
               type="button"
               onClick={onNextTrack}
               className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-zinc-800 hover:bg-zinc-700 text-rose-300 border border-rose-900/40 transition-colors flex items-center gap-1 cursor-pointer"
-              title="Skip to next non-repeating track"
+              title="Skip to next track"
             >
               <SkipForward className="w-3 h-3" />
               Next
