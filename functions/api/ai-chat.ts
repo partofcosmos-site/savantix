@@ -6,21 +6,18 @@ interface Env {
 
 const ALLOWED_MODELS = [
   '@cf/openai/gpt-oss-120b',
-  '@cf/openai/gpt-oss-20b',
-  '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
-  '@cf/deepseek-ai/deepseek-v4-pro-0813',
   '@cf/qwen/qwen3.8-27b',
-  '@cf/moonshotai/kimi-k2.7',
-  '@cf/moonshotai/kimi-k2.6',
   '@cf/google/gemma-4-26b-a4b-it',
-  '@cf/mistralai/mistral-small-3.1-24b-instruct',
   '@cf/meta/llama-4-scout-17b-16e-instruct',
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
+  '@cf/openai/gpt-oss-20b',
   '@cf/meta/llama-3.1-8b-instruct-fast',
 ];
 
 const DEFAULT_FALLBACK_ORDER = [
   '@cf/openai/gpt-oss-120b',
+  '@cf/qwen/qwen3.8-27b',
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   '@cf/google/gemma-4-26b-a4b-it',
   '@cf/meta/llama-4-scout-17b-16e-instruct',
@@ -50,15 +47,24 @@ function extractResponseText(aiRes: any): string {
   }
   if (typeof aiRes.output_text === 'string') return aiRes.output_text;
   if (Array.isArray(aiRes.output)) {
-    const parts: string[] = [];
+    const thinkParts: string[] = [];
+    const mainParts: string[] = [];
     for (const item of aiRes.output) {
       if (Array.isArray(item?.content)) {
         for (const c of item.content) {
-          if (typeof c?.text === 'string') parts.push(c.text);
+          if (typeof c?.text === 'string' && c.text.trim()) {
+            if (item?.type === 'reasoning' || c?.type === 'reasoning_text') {
+              thinkParts.push(c.text.trim());
+            } else {
+              mainParts.push(c.text.trim());
+            }
+          }
         }
       }
     }
-    if (parts.length) return parts.join('\n');
+    const thinkBlock = thinkParts.length ? `<think>\n${thinkParts.join('\n')}\n</think>\n\n` : '';
+    if (mainParts.length) return thinkBlock + mainParts.join('\n\n');
+    if (thinkParts.length) return thinkParts.join('\n\n');
   }
   return '';
 }
