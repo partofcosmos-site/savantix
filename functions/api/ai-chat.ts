@@ -114,6 +114,21 @@ export async function onRequest(context: { request: Request; env: Env }) {
           { role: 'user', content: prompt },
         ];
 
+    const effectiveSystem = messages
+      .filter((m: any) => m.role === 'system')
+      .map((m: any) => String(m.content || '').trim())
+      .filter(Boolean)
+      .join('\n\n') || systemPrompt;
+
+    const nonSystemMessages = messages.filter((m: any) => m.role !== 'system');
+    const cleanGptOssInput =
+      prompt ||
+      (nonSystemMessages.length === 1 && nonSystemMessages[0].role === 'user'
+        ? String(nonSystemMessages[0].content || '').trim()
+        : nonSystemMessages
+            .map((m: any) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${String(m.content || '').trim()}`)
+            .join('\n\n'));
+
     const orderedModels =
       requestedModel && ALLOWED_MODELS.includes(requestedModel)
         ? [requestedModel, ...DEFAULT_FALLBACK_ORDER.filter((m) => m !== requestedModel)]
@@ -127,8 +142,8 @@ export async function onRequest(context: { request: Request; env: Env }) {
       try {
         const inputPayload = model.includes('gpt-oss')
           ? {
-              instructions: systemPrompt,
-              input: prompt || messages.map((m: any) => `${m.role}: ${m.content}`).join('\n\n'),
+              instructions: effectiveSystem,
+              input: cleanGptOssInput,
               max_output_tokens: 1800,
             }
           : {
