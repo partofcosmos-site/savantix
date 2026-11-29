@@ -14,7 +14,10 @@ import {
   Brain,
   FileText,
   Cpu,
+  Cloud,
+  KeyRound,
 } from 'lucide-react';
+import { useAppContext } from '../context/AppContext';
 import { registerSavantixWebMCP, WebMCPStatus } from '../utils/webmcpBridge';
 
 interface StudyEntry {
@@ -66,6 +69,9 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 export const CrossAIMCPHub: React.FC = () => {
+  const { user, isGuest } = useAppContext();
+  const accountId = !isGuest && (user?.email || user?.uid) ? String(user.email || user.uid).trim().toLowerCase() : '';
+
   const [token, setToken] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     const existing = localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -75,24 +81,70 @@ export const CrossAIMCPHub: React.FC = () => {
     return fresh;
   });
 
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importTokenVal, setImportTokenVal] = useState('');
+
   const [feed, setFeed] = useState<FeedData | null>(null);
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [webMcp, setWebMcp] = useState<WebMCPStatus>({ nativeSupported: false, registeredTools: [] });
 
-  // Paste-Chat / YouTube Digest Auto-Extractor state
   const [pasteSource, setPasteSource] = useState('chatgpt');
   const [pasteText, setPasteText] = useState('');
   const [extracting, setExtracting] = useState(false);
 
-  // Active-Recall Weak-Spot Quizzer state
   const [quizTopic, setQuizTopic] = useState<string | null>(null);
   const [quizBody, setQuizBody] = useState('');
   const [quizLoading, setQuizLoading] = useState(false);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://savantix.pages.dev';
   const mcpUrl = `${origin}/api/mcp?token=${token}`;
+
+  const saveTokenToCloud = useCallback(
+    async (tok: string) => {
+      if (!accountId || tok.length < 16) return;
+      try {
+        const res = await fetch('/api/mcp?action=account_token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ account_id: accountId, token: tok }),
+        });
+        const d = await res.json();
+        if (d.ok) setCloudSynced(true);
+      } catch {}
+    },
+    [accountId]
+  );
+
+  // Auto-sync signed-in user's private MCP token across phone, tablet, and PC
+  useEffect(() => {
+    if (!accountId) {
+      setCloudSynced(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/mcp?action=account_token&account_id=${encodeURIComponent(accountId)}`);
+        const d = await res.json();
+        if (cancelled || !d.ok) return;
+        if (d.token && d.token.length >= 16) {
+          if (d.token !== token) {
+            localStorage.setItem(TOKEN_STORAGE_KEY, d.token);
+            setToken(d.token);
+          }
+          setCloudSynced(true);
+        } else if (token && token.length >= 16) {
+          await saveTokenToCloud(token);
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, saveTokenToCloud]);
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -121,12 +173,27 @@ export const CrossAIMCPHub: React.FC = () => {
     fetchFeed();
   }, [fetchFeed]);
 
-  const handleRotateToken = () => {
+  const handleRotateToken = async () => {
     if (!confirm('Generate a new private MCP token? Your old token URL will stop accessing this new isolated bucket.')) return;
     const fresh = generatePrivateToken();
     localStorage.setItem(TOKEN_STORAGE_KEY, fresh);
     setToken(fresh);
-    setStatusMsg('New private MCP token generated.');
+    await saveTokenToCloud(fresh);
+    setStatusMsg('New private MCP token generated' + (accountId ? ' and synced to your Savantix account.' : '.'));
+  };
+
+  const handleImportToken = async () => {
+    const cleaned = importTokenVal.trim().replace(/^.*token=/i, '').split('&')[0].trim();
+    if (cleaned.length < 16) {
+      setStatusMsg('Paste a valid private Savantix MCP token (at least 16 characters) or full MCP URL.');
+      return;
+    }
+    localStorage.setItem(TOKEN_STORAGE_KEY, cleaned);
+    setToken(cleaned);
+    setImportTokenVal('');
+    setImportOpen(false);
+    await saveTokenToCloud(cleaned);
+    setStatusMsg('Imported existing private MCP token' + (accountId ? ' and synced across your devices.' : '.'));
   };
 
   const handleTestLog = async () => {
@@ -165,7 +232,6 @@ export const CrossAIMCPHub: React.FC = () => {
     }
   };
 
-  // Real AI Chat / YouTube Lecture Auto-Extractor -> logs structured JSON straight to /api/mcp
   const handleExtractAndLog = async () => {
     if (!pasteText.trim()) return;
     setExtracting(true);
@@ -225,7 +291,6 @@ export const CrossAIMCPHub: React.FC = () => {
     }
   };
 
-  // Real 1-Click Active-Recall Weak-Spot Quizzer
   const handleQuizWeakSpot = async (w: WeakSpot) => {
     setQuizTopic(`${w.subject}: ${w.topic}`);
     setQuizBody('Generating 3 sharp active-recall diagnostic questions via Cloudflare Workers AI...');
@@ -299,12 +364,15 @@ export const CrossAIMCPHub: React.FC = () => {
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--sx-ink)]">Cross-AI Study Telemetry Hub</h1>
           <p className="text-sm text-[var(--sx-ink-muted)] mt-1 max-w-2xl">
-            Connect <strong>Gemini</strong> (plus Scheduled Actions), <strong>ChatGPT</strong>, <strong>Claude</strong>, and <strong>YouTube</strong> into one private mastery engine — with live AI chat-digest extraction and instant active-recall weak-spot quizzes.
+            Connect <strong>Gemini</strong> (plus Scheduled Actions), <strong>ChatGPT</strong>, <strong>Claude</strong>, and <strong>YouTube</strong> into one private mastery engine — with automatic cross-device token sync, AI chat-digest extraction, and active-recall weak-spot quizzes.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-[11px] font-mono text-emerald-300">
-            <Cpu className="w-3.5 h-3.5" /> WebMCP: {webMcp.nativeSupported ? 'Native Active' : `${webMcp.registeredTools.length} Tools Ready`}
+            <Cloud className="w-3.5 h-3.5" /> {cloudSynced ? 'Account Synced' : accountId ? 'Syncing...' : 'Local Token'}
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 text-[11px] font-mono text-blue-300">
+            <Cpu className="w-3.5 h-3.5" /> WebMCP: {webMcp.nativeSupported ? 'Native Active' : `${webMcp.registeredTools.length} Tools`}
           </span>
           <button
             onClick={handleTestLog}
@@ -394,7 +462,7 @@ export const CrossAIMCPHub: React.FC = () => {
         </div>
       </div>
 
-      {/* Active-Recall Weak-Spot Quizzer (appears when user clicks Quiz Me) */}
+      {/* Active-Recall Weak-Spot Quizzer */}
       {quizTopic && (
         <div className="p-5 rounded-xl border border-blue-500/40 bg-[var(--sx-surface)] space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -484,19 +552,46 @@ export const CrossAIMCPHub: React.FC = () => {
       {/* Private MCP Endpoint & 1-Time Setup */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="p-5 rounded-xl border border-[var(--sx-border)] bg-[var(--sx-surface)] space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 text-sm font-semibold text-[var(--sx-ink)]">
               <ShieldCheck className="w-4 h-4 text-emerald-400" /> Your Private Savantix Remote MCP URL
             </div>
-            <button
-              onClick={handleRotateToken}
-              className="text-[11px] font-mono text-[var(--sx-ink-muted)] hover:text-rose-400 cursor-pointer"
-            >
-              Rotate Token
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setImportOpen((v) => !v)}
+                className="text-[11px] font-mono text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <KeyRound className="w-3 h-3" /> Paste Existing Token
+              </button>
+              <button
+                onClick={handleRotateToken}
+                className="text-[11px] font-mono text-[var(--sx-ink-muted)] hover:text-rose-400 cursor-pointer"
+              >
+                Rotate Token
+              </button>
+            </div>
           </div>
+
+          {importOpen && (
+            <div className="p-3 rounded-lg border border-blue-500/30 bg-[var(--sx-bg)] flex items-center gap-2">
+              <input
+                type="text"
+                value={importTokenVal}
+                onChange={(e) => setImportTokenVal(e.target.value)}
+                placeholder="Paste sx_mcp_... token or full MCP URL from another device"
+                className="flex-1 bg-transparent text-xs font-mono text-[var(--sx-ink)] focus:outline-none"
+              />
+              <button
+                onClick={handleImportToken}
+                className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer"
+              >
+                Apply
+              </button>
+            </div>
+          )}
+
           <p className="text-xs text-[var(--sx-ink-muted)]">
-            SHA-256 isolated in Cloudflare Edge KV. Add once to <strong>Gemini Custom MCP</strong>, <strong>ChatGPT Connectors</strong>, or <strong>Claude Remote MCP</strong>.
+            SHA-256 isolated in Cloudflare Edge KV{cloudSynced ? ' · automatically synced to your signed-in Savantix account across all devices' : ''}. Add once to <strong>Gemini Custom MCP</strong>, <strong>ChatGPT Connectors</strong>, or <strong>Claude Remote MCP</strong>.
           </p>
           <div className="flex items-center gap-2">
             <code className="flex-1 text-[11px] font-mono px-3 py-2 rounded-lg bg-[var(--sx-bg)] border border-[var(--sx-border)] text-[var(--sx-ink)] overflow-x-auto whitespace-nowrap">

@@ -175,6 +175,16 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const action = url.searchParams.get('action') || 'health';
   const token = extractToken(request);
 
+  if (action === 'account_token') {
+    const accountId = (url.searchParams.get('account_id') || '').trim();
+    if (!accountId || accountId.length < 6) {
+      return new Response(JSON.stringify({ ok: false, error: 'Valid account_id required.' }), { status: 400, headers: CORS });
+    }
+    const acctKey = `mcp_acct_${await sha256Hex(accountId.toLowerCase())}`;
+    const savedToken = await env.SAVANTIX_SYNC_KV.get(acctKey);
+    return new Response(JSON.stringify({ ok: true, token: savedToken || null }), { status: 200, headers: CORS });
+  }
+
   if (action === 'feed') {
     if (!token || token.length < 16) {
       return new Response(JSON.stringify({ ok: false, error: 'Valid private MCP token (>=16 chars) required.' }), {
@@ -191,7 +201,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     JSON.stringify({
       ok: true,
       server: 'savantix-cross-ai-study-mcp',
-      version: '1.0.0',
+      version: '1.1.0',
       protocol: 'MCP Streamable HTTP (JSON-RPC 2.0)',
       auth: 'Per-user private Bearer token (Authorization: Bearer <token> or ?token=<token>)',
       tools: MCP_TOOLS.map((t) => t.name),
@@ -201,6 +211,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 };
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  const url = new URL(request.url);
   let body: any;
   try {
     body = await request.json();
@@ -208,14 +219,28 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return jsonRpcErr(null, -32700, 'Invalid JSON body', 400);
   }
 
+  // Cloud-sync signed-in Savantix user's private MCP token across phone/tablet/PC
+  if (url.searchParams.get('action') === 'account_token') {
+    const accountId = String(body?.account_id || '').trim();
+    const newToken = String(body?.token || '').trim();
+    if (!accountId || accountId.length < 6 || !newToken || newToken.length < 16) {
+      return new Response(JSON.stringify({ ok: false, error: 'Valid account_id and token (>=16 chars) required.' }), {
+        status: 400,
+        headers: CORS,
+      });
+    }
+    const acctKey = `mcp_acct_${await sha256Hex(accountId.toLowerCase())}`;
+    await env.SAVANTIX_SYNC_KV.put(acctKey, newToken);
+    return new Response(JSON.stringify({ ok: true, synced: true }), { status: 200, headers: CORS });
+  }
+
   const { id, method, params } = body || {};
 
-  // Allow MCP handshake & tool discovery without requiring private token yet
   if (method === 'initialize') {
     return jsonRpcOk(id, {
       protocolVersion: '2025-03-26',
       capabilities: { tools: {} },
-      serverInfo: { name: 'Savantix Cross-AI Study MCP', version: '1.0.0' },
+      serverInfo: { name: 'Savantix Cross-AI Study MCP', version: '1.1.0' },
     });
   }
   if (method === 'notifications/initialized' || method === 'ping') {
