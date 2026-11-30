@@ -799,7 +799,7 @@ export const CrossAIMCPHub: React.FC = () => {
               </div>
             )}
             <p className="text-[11px] text-[var(--sx-ink-secondary)]">
-              Paste this exact URL into Gemini, ChatGPT, or Claude MCP settings. All 11 tools (including live theme/icon customization, flashcards, study vault, tasks, and telemetry) work automatically with zero API keys.
+              Paste this exact URL into Gemini, ChatGPT, or Claude MCP settings. All 16 full-site tools (including live theme/icon customization, flashcards, study vault, tasks, and telemetry) work automatically with zero API keys.
             </p>
           </div>
 

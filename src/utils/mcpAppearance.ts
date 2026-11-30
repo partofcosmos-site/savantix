@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   Atom,
   Award,
@@ -29,7 +29,8 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { applyTheme } from './themeManager';
+import { applyTheme, toggleTheme } from './themeManager';
+import { useAppContext } from '../context/AppContext';
 
 export interface NavOverride {
   label?: string;
@@ -68,6 +69,8 @@ export interface McpWorkspaceConfig {
 
 export const WORKSPACE_CACHE_KEY = 'savantix_mcp_workspace_cache_v1';
 export const MCP_TOKEN_KEY = 'savantix_mcp_token_v1';
+const INGESTED_IDS_KEY = 'savantix_mcp_ingested_ids_v1';
+const EXECUTED_CMDS_KEY = 'savantix_mcp_executed_cmds_v1';
 
 export const ICON_REGISTRY: Record<string, LucideIcon> = {
   atom: Atom,
@@ -101,8 +104,7 @@ export const ICON_REGISTRY: Record<string, LucideIcon> = {
 
 export function resolveWorkspaceIcon(slug: string | undefined, fallback: LucideIcon): LucideIcon {
   if (!slug) return fallback;
-  const key = slug.trim().toLowerCase();
-  return ICON_REGISTRY[key] || fallback;
+  return ICON_REGISTRY[slug.trim().toLowerCase()] || fallback;
 }
 
 interface PresetVars {
@@ -236,10 +238,7 @@ export function applyMcpAppearanceToDom(appearance?: WorkspaceAppearance | null)
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
 
-  // Clear previously injected inline overrides so switching back to default is spotless
-  for (const prop of MANAGED_CSS_VARS) {
-    root.style.removeProperty(prop);
-  }
+  for (const prop of MANAGED_CSS_VARS) root.style.removeProperty(prop);
   root.style.removeProperty('font-family');
   document.body.style.removeProperty('font-family');
   root.removeAttribute('data-sx-density');
@@ -249,16 +248,11 @@ export function applyMcpAppearanceToDom(appearance?: WorkspaceAppearance | null)
 
   const presetKey = appearance.surface_preset && appearance.surface_preset !== 'default' ? appearance.surface_preset : null;
   const preset = presetKey ? SURFACE_PRESETS[presetKey] : null;
-
   const targetMode = appearance.theme_mode || preset?.mode;
-  if (targetMode === 'dark' || targetMode === 'light') {
-    applyTheme(targetMode);
-  }
+  if (targetMode === 'dark' || targetMode === 'light') applyTheme(targetMode);
 
   if (preset) {
-    for (const [k, v] of Object.entries(preset.vars)) {
-      root.style.setProperty(k, v);
-    }
+    for (const [k, v] of Object.entries(preset.vars)) root.style.setProperty(k, v);
   }
 
   if (appearance.accent_color && /^#[0-9a-fA-F]{6}$/.test(appearance.accent_color)) {
@@ -289,26 +283,36 @@ export function applyMcpAppearanceToDom(appearance?: WorkspaceAppearance | null)
 
 export function broadcastMcpWorkspaceUpdate(workspace: McpWorkspaceConfig | null, rollbackCount = 0) {
   try {
-    if (workspace) {
-      localStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify({ workspace, rollbackCount }));
-    } else {
-      localStorage.removeItem(WORKSPACE_CACHE_KEY);
-    }
+    if (workspace) localStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify({ workspace, rollbackCount }));
+    else localStorage.removeItem(WORKSPACE_CACHE_KEY);
   } catch {}
   applyMcpAppearanceToDom(workspace?.appearance);
-  window.dispatchEvent(
-    new CustomEvent('savantix:mcp-workspace-updated', { detail: { workspace, rollbackCount } })
-  );
+  window.dispatchEvent(new CustomEvent('savantix:mcp-workspace-updated', { detail: { workspace, rollbackCount } }));
+}
+
+function loadIdSet(key: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return new Set(JSON.parse(raw));
+  } catch {}
+  return new Set();
+}
+
+function saveIdSet(key: string, set: Set<string>) {
+  try {
+    localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-400)));
+  } catch {}
 }
 
 export function useMcpWorkspaceSync() {
+  const { addLog, addGoal, addJournalEntry, forceSyncNow } = useAppContext();
+  const actionsRef = useRef({ addLog, addGoal, addJournalEntry, forceSyncNow });
+  actionsRef.current = { addLog, addGoal, addJournalEntry, forceSyncNow };
+
   const [workspace, setWorkspace] = useState<McpWorkspaceConfig | null>(() => {
     try {
       const raw = localStorage.getItem(WORKSPACE_CACHE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return parsed.workspace || null;
-      }
+      if (raw) return JSON.parse(raw).workspace || null;
     } catch {}
     return null;
   });
@@ -320,6 +324,127 @@ export function useMcpWorkspaceSync() {
     return 0;
   });
 
+  const mirrorFullSiteState = useCallback(async (data: any) => {
+    const ingested = loadIdSet(INGESTED_IDS_KEY);
+    let ingestedDirty = false;
+
+    // 1. Mirror MCP Study Sessions into AppContext logs (Dashboard, Heatmap, Streak, Analytics)
+    if (Array.isArray(data.recent_entries)) {
+      for (const e of data.recent_entries.slice(0, 15)) {
+        if (!e?.id || ingested.has(e.id)) continue;
+        ingested.add(e.id);
+        ingestedDirty = true;
+        try {
+          await actionsRef.current.addLog({
+            date: String(e.created_at || new Date().toISOString()).slice(0, 10),
+            subject: e.subject || 'General',
+            topic: e.topic || 'Study Session',
+            subtopic: (e.subtopics && e.subtopics[0]) || e.source_ai || 'MCP',
+            durationMinutes: Number(e.duration_min) || 25,
+            problemsSolved: Number(e.problems_solved) || 0,
+            mistakes: Array.isArray(e.mistakes_made) ? e.mistakes_made : [],
+            efficiencyScore: Math.min(10, (Number(e.confidence) || 3) * 2),
+            focusScore: Math.min(10, (Number(e.confidence) || 3) * 2),
+            notes: e.summary || '',
+            rawText: `[${e.source_ai || 'MCP'}] ${e.subject}: ${e.topic} — ${e.summary || ''}`,
+          });
+        } catch {}
+      }
+    }
+
+    // 2. Mirror MCP Goals into AppContext goals (/goals)
+    if (Array.isArray(data.goals_items)) {
+      for (const g of data.goals_items.slice(0, 20)) {
+        if (!g?.id || ingested.has(g.id)) continue;
+        ingested.add(g.id);
+        ingestedDirty = true;
+        try {
+          await actionsRef.current.addGoal({
+            title: g.title,
+            description: g.description || '',
+            category: g.category || 'General',
+            priority: g.priority || 'Medium',
+            targetDate: g.targetDate || null,
+            completed: Boolean(g.completed),
+          });
+        } catch {}
+      }
+    }
+
+    // 3. Mirror MCP Journal entries into AppContext journal (/journal)
+    if (Array.isArray(data.journal)) {
+      for (const j of data.journal.slice(0, 20)) {
+        if (!j?.id || ingested.has(j.id)) continue;
+        ingested.add(j.id);
+        ingestedDirty = true;
+        try {
+          await actionsRef.current.addJournalEntry({
+            title: j.title,
+            date: j.date,
+            mood: j.mood || 4,
+            wins: j.wins || '',
+            struggles: j.struggles || '',
+            content: j.content || '',
+          });
+        } catch {}
+      }
+    }
+
+    if (ingestedDirty) saveIdSet(INGESTED_IDS_KEY, ingested);
+
+    // 4. Mirror Exam Countdowns into savantix_exam_targets (ExamCountdown + Analytics)
+    if (Array.isArray(data.exam_targets) && data.exam_targets.length > 0) {
+      try {
+        const existing = JSON.parse(localStorage.getItem('savantix_exam_targets') || '[]');
+        const map = new Map<string, any>();
+        if (Array.isArray(existing)) for (const x of existing) map.set(x.id || x.name, x);
+        for (const ex of data.exam_targets) map.set(ex.id || ex.name, ex);
+        localStorage.setItem('savantix_exam_targets', JSON.stringify(Array.from(map.values())));
+        window.dispatchEvent(new CustomEvent('savantix_cloud_synced'));
+      } catch {}
+    }
+
+    // 5. Mirror Attendance Records into savantix_attendance_data_v1 (/attendance)
+    if (Array.isArray(data.attendance_records) && data.attendance_records.length > 0) {
+      try {
+        const existing = JSON.parse(localStorage.getItem('savantix_attendance_data_v1') || '[]');
+        const map = new Map<string, any>();
+        if (Array.isArray(existing)) for (const x of existing) map.set(x.id || `${x.date}_${x.subject}`, x);
+        for (const rec of data.attendance_records) map.set(rec.id || `${rec.date}_${rec.subject}`, rec);
+        const merged = Array.from(map.values());
+        localStorage.setItem('savantix_attendance_data_v1', JSON.stringify(merged));
+        window.dispatchEvent(new CustomEvent('savantix:attendance-updated', { detail: merged }));
+      } catch {}
+    }
+
+    // 6. Execute unseen Remote UI Commands (navigate, open_microlog, open_aigateway, open_customizer, toggle_theme, force_sync)
+    if (Array.isArray(data.remote_commands) && data.remote_commands.length > 0) {
+      const executed = loadIdSet(EXECUTED_CMDS_KEY);
+      let cmdDirty = false;
+      const cutoff = Date.now() - 120000; // Only execute fresh commands from last 2 minutes
+      for (const cmd of data.remote_commands) {
+        if (!cmd?.id || executed.has(cmd.id)) continue;
+        executed.add(cmd.id);
+        cmdDirty = true;
+        if (Date.parse(cmd.created_at || '') < cutoff) continue;
+        if (cmd.action === 'navigate' && cmd.tab) {
+          window.dispatchEvent(new CustomEvent('navigate', { detail: { tab: cmd.tab } }));
+        } else if (cmd.action === 'open_microlog') {
+          window.dispatchEvent(new CustomEvent('savantix_open_microlog'));
+        } else if (cmd.action === 'open_aigateway') {
+          window.dispatchEvent(new CustomEvent('savantix_open_ai_gateway', { detail: { open: true } }));
+        } else if (cmd.action === 'open_customizer') {
+          window.dispatchEvent(new CustomEvent('savantix_open_customizer'));
+        } else if (cmd.action === 'toggle_theme') {
+          toggleTheme();
+        } else if (cmd.action === 'force_sync') {
+          actionsRef.current.forceSyncNow().catch(() => {});
+        }
+      }
+      if (cmdDirty) saveIdSet(EXECUTED_CMDS_KEY, executed);
+    }
+  }, []);
+
   const syncFromEdge = useCallback(async () => {
     try {
       const token = localStorage.getItem(MCP_TOKEN_KEY);
@@ -327,19 +452,22 @@ export function useMcpWorkspaceSync() {
       const res = await fetch(`/api/mcp?action=feed&token=${encodeURIComponent(token)}`);
       if (!res.ok) return;
       const data = await res.json();
-      if (data?.ok && data.workspace) {
-        setWorkspace(data.workspace);
-        setRollbackCount(Number(data.rollback_count) || 0);
-        try {
-          localStorage.setItem(
-            WORKSPACE_CACHE_KEY,
-            JSON.stringify({ workspace: data.workspace, rollbackCount: Number(data.rollback_count) || 0 })
-          );
-        } catch {}
-        applyMcpAppearanceToDom(data.workspace.appearance);
+      if (data?.ok) {
+        if (data.workspace) {
+          setWorkspace(data.workspace);
+          setRollbackCount(Number(data.rollback_count) || 0);
+          try {
+            localStorage.setItem(
+              WORKSPACE_CACHE_KEY,
+              JSON.stringify({ workspace: data.workspace, rollbackCount: Number(data.rollback_count) || 0 })
+            );
+          } catch {}
+          applyMcpAppearanceToDom(data.workspace.appearance);
+        }
+        await mirrorFullSiteState(data);
       }
     } catch {}
-  }, []);
+  }, [mirrorFullSiteState]);
 
   const triggerRollback = useCallback(async () => {
     try {
@@ -372,7 +500,7 @@ export function useMcpWorkspaceSync() {
     syncFromEdge();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') syncFromEdge();
-    }, 15000);
+    }, 10000);
     const onCustom = (e: Event) => {
       const detail = (e as CustomEvent)?.detail;
       if (detail && 'workspace' in detail) {
