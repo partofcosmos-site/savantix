@@ -1,6 +1,9 @@
-// Cloudflare Pages Function: /api/mcp (v2.0 — High-Precision Cross-AI Study Telemetry)
-// Dedicated, privacy-first, multi-tenant Savantix Cross-AI Study MCP Server (Streamable HTTP JSON-RPC 2.0)
-// Backward-compatible with v1.x calls while supporting granular subtopics, exam tracks, accuracy, mistakes, formulas, and spaced repetition.
+// Cloudflare Pages Function: /api/mcp (v3.1 — Full LLM-Controlled Savantix Workspace + Live UI Customizer)
+// Privacy-first, multi-tenant Streamable HTTP JSON-RPC 2.0 MCP Server.
+// Gives any connected LLM (Gemini, ChatGPT, Claude) safe, reversible full control over:
+// Flashcard Decks (3-state Solid/Shaky/Blank spaced repetition), Study Materials Vault,
+// Spaced Study Tasks/Blocks, Live Per-User Website Appearance (Themes, Accents, Fonts, Icons, Nav Labels, Custom Links),
+// High-Precision Telemetry, Weak Spots, and Allowlisted Workspace Settings with 15-Rev Immutable Rollback.
 
 interface Env {
   SAVANTIX_SYNC_KV: KVNamespace;
@@ -37,9 +40,97 @@ interface WeakSpot {
   mastered_at?: string;
 }
 
+interface Flashcard {
+  id: string;
+  front: string;
+  back: string;
+  hint?: string;
+  formula?: string;
+  recall_state: 'new' | 'solid' | 'shaky' | 'blank';
+  interval_days: number;
+  next_review_at: string;
+  reviews: number;
+}
+
+interface FlashcardDeck {
+  id: string;
+  title: string;
+  subject: string;
+  exam_track: string;
+  source_ai: string;
+  cards: Flashcard[];
+  created_at: string;
+  updated_at: string;
+}
+
+interface StudyMaterial {
+  id: string;
+  title: string;
+  subject: string;
+  kind: 'formula_sheet' | 'derivation' | 'concept_note' | 'cheat_sheet' | 'problem_set';
+  source_ai: string;
+  content_markdown: string;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+interface WorkspaceTask {
+  id: string;
+  title: string;
+  subject: string;
+  due_date?: string;
+  scheduled_slot?: string;
+  duration_min: number;
+  mode: 'retrieval' | 'problem_solving' | 'revision' | 'lecture' | 'general';
+  completed: boolean;
+  source_ai: string;
+  created_at: string;
+}
+
+interface NavOverride {
+  label?: string;
+  icon?: string;
+  hidden?: boolean;
+}
+
+interface CustomSidebarLink {
+  label: string;
+  href: string;
+  icon?: string;
+}
+
+interface WorkspaceAppearance {
+  brand_name?: string;
+  brand_icon?: string;
+  theme_mode?: 'dark' | 'light';
+  surface_preset?: 'default' | 'paper' | 'obsidian' | 'slate' | 'sage' | 'sepia' | 'nord';
+  accent_color?: string;
+  font_family?: 'sans' | 'serif' | 'mono';
+  density?: 'compact' | 'comfortable' | 'spacious';
+  border_radius?: 'sharp' | 'subtle' | 'rounded';
+  nav_overrides?: Record<string, NavOverride>;
+  custom_links?: CustomSidebarLink[];
+}
+
+interface WorkspaceConfig {
+  exam_target?: string;
+  exam_date?: string;
+  school_days_per_week?: 5 | 6;
+  focus_banner?: string;
+  goals: string[];
+  appearance?: WorkspaceAppearance;
+  rev: number;
+}
+
 interface StudyStore {
   entries: StudyEntry[];
   weak_spots: WeakSpot[];
+  decks: FlashcardDeck[];
+  materials: StudyMaterial[];
+  tasks: WorkspaceTask[];
+  workspace: WorkspaceConfig;
+  rollback_stack: Array<{ rev: number; saved_at: string; note: string; workspace: WorkspaceConfig }>;
   updated_at: string;
 }
 
@@ -50,61 +141,272 @@ const CORS: Record<string, string> = {
   'Content-Type': 'application/json; charset=utf-8',
 };
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function hasForbiddenKeys(obj: unknown): boolean {
+  if (!obj || typeof obj !== 'object') return false;
+  for (const k of Object.keys(obj as Record<string, unknown>)) {
+    if (FORBIDDEN_KEYS.has(k)) return true;
+    if (hasForbiddenKeys((obj as Record<string, unknown>)[k])) return true;
+  }
+  return false;
+}
+
+const ALLOWED_ICONS = new Set([
+  'atom', 'award', 'chart', 'book', 'brain', 'calendar', 'clock', 'code',
+  'compass', 'cpu', 'flame', 'flask', 'globe', 'graduation-cap', 'layers',
+  'dashboard', 'heart', 'network', 'pen', 'rocket', 'settings', 'shield',
+  'sparkles', 'star', 'target', 'terminal', 'zap',
+]);
+
+const ALLOWED_TABS = new Set([
+  'dashboard', 'attendance', 'planner', 'pomodoro', 'analytics',
+  'mcp', 'goals', 'journal', 'settings', 'feedback',
+]);
+
+const UNHIDEABLE_TABS = new Set(['mcp', 'settings']);
+const ALLOWED_PRESETS = new Set(['default', 'paper', 'obsidian', 'slate', 'sage', 'sepia', 'nord']);
+const ALLOWED_FONTS = new Set(['sans', 'serif', 'mono']);
+const ALLOWED_DENSITIES = new Set(['compact', 'comfortable', 'spacious']);
+const ALLOWED_RADII = new Set(['sharp', 'subtle', 'rounded']);
+
+function sanitizeAppearancePatch(existing: WorkspaceAppearance | undefined, raw: Record<string, unknown>): WorkspaceAppearance {
+  const next: WorkspaceAppearance = existing ? JSON.parse(JSON.stringify(existing)) : {};
+  if (typeof raw.brand_name === 'string') {
+    const clean = raw.brand_name.trim().slice(0, 32);
+    if (clean) next.brand_name = clean;
+    else delete next.brand_name;
+  }
+  if (typeof raw.brand_icon === 'string') {
+    const slug = raw.brand_icon.trim().toLowerCase();
+    if (slug === '' || slug === 'none') delete next.brand_icon;
+    else if (ALLOWED_ICONS.has(slug)) next.brand_icon = slug;
+  }
+  if (raw.theme_mode === 'dark' || raw.theme_mode === 'light') {
+    next.theme_mode = raw.theme_mode;
+  }
+  if (typeof raw.surface_preset === 'string' && ALLOWED_PRESETS.has(raw.surface_preset)) {
+    next.surface_preset = raw.surface_preset as WorkspaceAppearance['surface_preset'];
+  }
+  if (typeof raw.accent_color === 'string') {
+    const hex = raw.accent_color.trim();
+    if (hex === '' || hex === 'default') delete next.accent_color;
+    else if (/^#[0-9a-fA-F]{6}$/.test(hex)) next.accent_color = hex.toLowerCase();
+  }
+  if (typeof raw.font_family === 'string' && ALLOWED_FONTS.has(raw.font_family)) {
+    next.font_family = raw.font_family as WorkspaceAppearance['font_family'];
+  }
+  if (typeof raw.density === 'string' && ALLOWED_DENSITIES.has(raw.density)) {
+    next.density = raw.density as WorkspaceAppearance['density'];
+  }
+  if (typeof raw.border_radius === 'string' && ALLOWED_RADII.has(raw.border_radius)) {
+    next.border_radius = raw.border_radius as WorkspaceAppearance['border_radius'];
+  }
+  if (raw.nav_overrides && typeof raw.nav_overrides === 'object' && !Array.isArray(raw.nav_overrides)) {
+    const merged: Record<string, NavOverride> = { ...(next.nav_overrides || {}) };
+    for (const [tabId, cfg] of Object.entries(raw.nav_overrides as Record<string, any>)) {
+      if (!ALLOWED_TABS.has(tabId) || !cfg || typeof cfg !== 'object') continue;
+      const cur: NavOverride = { ...(merged[tabId] || {}) };
+      if (typeof cfg.label === 'string') {
+        const lbl = cfg.label.trim().slice(0, 28);
+        if (lbl) cur.label = lbl;
+        else delete cur.label;
+      }
+      if (typeof cfg.icon === 'string') {
+        const ic = cfg.icon.trim().toLowerCase();
+        if (ic === '' || ic === 'default') delete cur.icon;
+        else if (ALLOWED_ICONS.has(ic)) cur.icon = ic;
+      }
+      if (typeof cfg.hidden === 'boolean' && !UNHIDEABLE_TABS.has(tabId)) {
+        cur.hidden = cfg.hidden;
+      }
+      merged[tabId] = cur;
+    }
+    next.nav_overrides = merged;
+  }
+  if (Array.isArray(raw.custom_links)) {
+    next.custom_links = raw.custom_links
+      .filter((item: any) => item && typeof item.label === 'string' && typeof item.href === 'string' && /^https:\/\//i.test(item.href.trim()))
+      .slice(0, 8)
+      .map((item: any) => ({
+        label: item.label.trim().slice(0, 32),
+        href: item.href.trim().slice(0, 300),
+        icon: typeof item.icon === 'string' && ALLOWED_ICONS.has(item.icon.trim().toLowerCase()) ? item.icon.trim().toLowerCase() : 'globe',
+      }));
+  }
+  return next;
+}
+
 const MCP_TOOLS = [
   {
-    name: 'savantix_log_study_session',
+    name: 'savantix_customize_ui',
     description:
-      'Log a high-precision study session or scheduled digest from Gemini, ChatGPT, Claude, YouTube, or Google AI Mode into the user\'s private Savantix account, including subtopics, exam track, activity type, problem accuracy, exact mistakes, key formulas/takeaways, weak spots, and spaced-repetition review date.',
+      'Customize the user\'s personal live version of the Savantix website — theme mode, surface preset (paper, sepia, sage, obsidian, slate, nord, default), accent hex color, typography (sans/serif/mono), density, border radius, custom workspace brand name & logo icon, sidebar tab labels/icons/visibility, and custom sidebar links. Automatically saves a rollback snapshot (up to 15 revisions) so any change can be undone in 1 click.',
     inputSchema: {
       type: 'object',
       properties: {
-        source_ai: {
+        action: { type: 'string', enum: ['update', 'reset', 'rollback', 'get'], description: 'update applies changes, reset restores Savantix default look, rollback reverts last change, get inspects current UI config' },
+        brand_name: { type: 'string', description: 'Custom workspace brand title in sidebar (e.g., "IPhO Lab", "Debanjan Studio")' },
+        brand_icon: {
           type: 'string',
-          enum: ['gemini', 'chatgpt', 'claude', 'youtube', 'google_ai_mode', 'other'],
-          description: 'Which AI or platform the user studied on',
+          enum: ['none', 'atom', 'award', 'chart', 'book', 'brain', 'calendar', 'clock', 'code', 'compass', 'cpu', 'flame', 'flask', 'globe', 'graduation-cap', 'layers', 'dashboard', 'heart', 'network', 'pen', 'rocket', 'settings', 'shield', 'sparkles', 'star', 'target', 'terminal', 'zap'],
+          description: 'Vector icon displayed next to brand_name',
         },
-        subject: { type: 'string', description: 'Subject name (e.g., Physics, Biology, Chemistry, Math, CS)' },
-        topic: { type: 'string', description: 'Specific chapter or core topic studied' },
-        subtopics: {
+        theme_mode: { type: 'string', enum: ['dark', 'light'] },
+        surface_preset: { type: 'string', enum: ['default', 'paper', 'sepia', 'sage', 'obsidian', 'slate', 'nord'] },
+        accent_color: { type: 'string', description: 'Custom 6-digit hex accent color (e.g., "#ea580c", "#10b981", "#2374e1") or "default"' },
+        font_family: { type: 'string', enum: ['sans', 'serif', 'mono'] },
+        density: { type: 'string', enum: ['compact', 'comfortable', 'spacious'] },
+        border_radius: { type: 'string', enum: ['sharp', 'subtle', 'rounded'] },
+        nav_overrides: {
+          type: 'object',
+          description: 'Map of tab id (dashboard, attendance, planner, pomodoro, analytics, mcp, goals, journal, settings, feedback) to { label?, icon?, hidden? }. Note: mcp and settings cannot be hidden.',
+        },
+        custom_links: {
           type: 'array',
-          items: { type: 'string' },
-          description: 'Exact sub-concepts or theorems covered (e.g., ["Parallel Axis Theorem", "Rolling Friction"])',
+          description: 'Up to 8 custom HTTPS links in the sidebar ({ label, href, icon? })',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              href: { type: 'string' },
+              icon: { type: 'string' },
+            },
+            required: ['label', 'href'],
+          },
         },
-        exam_track: {
+        note: { type: 'string', description: 'Short label for the rollback ledger' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'savantix_create_flashcard_deck',
+    description:
+      'Create or append to a high-craft spaced-repetition flashcard deck in the user\'s Savantix website. Cards immediately appear on Savantix with interactive flip, Solid/Shaky/Blank recall grading, and Anki CSV export.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Deck title (e.g., "Rotational Dynamics — IPhO Core")' },
+        subject: { type: 'string', description: 'Subject (e.g., Physics, Biology, Chemistry, Math, CS)' },
+        exam_track: { type: 'string', description: 'Target exam (e.g., JEE Advanced, IPhO, IBO, NEET, CBSE Class 12)' },
+        source_ai: { type: 'string', enum: ['gemini', 'chatgpt', 'claude', 'other'] },
+        cards: {
+          type: 'array',
+          description: 'Array of flashcards (1 to 40 cards)',
+          items: {
+            type: 'object',
+            properties: {
+              front: { type: 'string', description: 'Crisp active-recall question or prompt' },
+              back: { type: 'string', description: 'Concise, rigorous answer/explanation' },
+              hint: { type: 'string', description: 'Optional 1-line Socratic hint' },
+              formula: { type: 'string', description: 'Optional key equation/expression' },
+            },
+            required: ['front', 'back'],
+          },
+        },
+      },
+      required: ['title', 'subject', 'cards'],
+    },
+  },
+  {
+    name: 'savantix_grade_flashcard',
+    description: 'Grade a flashcard using Dunlosky 3-state retrieval recall ("solid", "shaky", or "blank") to update its spaced-repetition interval.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        deck_id: { type: 'string' },
+        card_id: { type: 'string' },
+        recall_state: { type: 'string', enum: ['solid', 'shaky', 'blank'] },
+      },
+      required: ['deck_id', 'card_id', 'recall_state'],
+    },
+  },
+  {
+    name: 'savantix_save_study_material',
+    description:
+      'Publish a structured study sheet, formula sheet, derivation guide, or problem set directly to the user\'s Savantix Study Vault so it reflects live on the website.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Material title' },
+        subject: { type: 'string', description: 'Subject name' },
+        kind: {
           type: 'string',
-          description: 'Target exam or track (e.g., JEE Advanced, IPhO, IBO, NEET, CBSE Class 12, CS Systems)',
+          enum: ['formula_sheet', 'derivation', 'concept_note', 'cheat_sheet', 'problem_set'],
         },
+        source_ai: { type: 'string', enum: ['gemini', 'chatgpt', 'claude', 'other'] },
+        content_markdown: { type: 'string', description: 'Clean Markdown/text content with equations and structured sections' },
+        tags: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['title', 'subject', 'content_markdown'],
+    },
+  },
+  {
+    name: 'savantix_manage_tasks',
+    description:
+      'Full control over the user\'s Savantix study tasks & spaced retrieval blocks: add new tasks/study blocks, mark complete/uncomplete, delete, or list all tasks.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['add', 'complete', 'uncomplete', 'delete', 'list'] },
+        task_id: { type: 'string', description: 'Required for complete, uncomplete, or delete' },
+        title: { type: 'string', description: 'Task or study block title (for add)' },
+        subject: { type: 'string', description: 'Subject (for add)' },
+        due_date: { type: 'string', description: 'Optional YYYY-MM-DD due date' },
+        scheduled_slot: { type: 'string', description: 'Optional time window (e.g., "Tue 17:00-17:25")' },
+        duration_min: { type: 'number', description: 'Duration in minutes (default 25)' },
+        mode: { type: 'string', enum: ['retrieval', 'problem_solving', 'revision', 'lecture', 'general'] },
+        source_ai: { type: 'string', enum: ['gemini', 'chatgpt', 'claude', 'other'] },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'savantix_manage_workspace',
+    description:
+      'Safely update the user\'s Savantix workspace state (exam target, exam date, 5/6-day school week, active focus banner, goals, or appearance) with automatic rollback snapshot, or rollback to the previous revision.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['update', 'rollback', 'get'] },
+        exam_target: { type: 'string', description: 'Primary target exam (e.g., "JEE Advanced 2027 + IPhO")' },
+        exam_date: { type: 'string', description: 'Optional YYYY-MM-DD exam date' },
+        school_days_per_week: { type: 'number', enum: [5, 6] },
+        focus_banner: { type: 'string', description: 'Short top focus directive shown on Savantix' },
+        goals: { type: 'array', items: { type: 'string' }, description: 'Replace active goals list (max 10)' },
+        appearance: { type: 'object', description: 'Optional appearance patch (same fields as savantix_customize_ui)' },
+        note: { type: 'string', description: 'Short reason for this workspace update (stored in rollback ledger)' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'savantix_log_study_session',
+    description:
+      'Log a high-precision study session or scheduled digest with subtopics, exam track, activity type, problem accuracy, formulas, mistakes made, weak spots, and spaced-repetition interval.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        source_ai: { type: 'string', enum: ['gemini', 'chatgpt', 'claude', 'youtube', 'google_ai_mode', 'other'] },
+        subject: { type: 'string' },
+        topic: { type: 'string' },
+        subtopics: { type: 'array', items: { type: 'string' } },
+        exam_track: { type: 'string' },
         activity_type: {
           type: 'string',
           enum: ['concept_learning', 'problem_solving', 'derivation', 'revision', 'mock_test', 'video_lecture', 'debugging'],
-          description: 'Exact type of study activity performed',
         },
-        duration_min: { type: 'number', description: 'Estimated study duration in minutes (default 25)' },
-        problems_attempted: { type: 'number', description: 'Number of problems/questions attempted (0 if none)' },
-        problems_solved: { type: 'number', description: 'Number of problems/questions solved correctly (0 if none)' },
-        summary: { type: 'string', description: 'Precise technical summary of what was learned or derived' },
-        formulas_or_takeaways: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Key equations, laws, or concrete insights captured (e.g., ["v = Vmax[S]/(Km+[S])"])',
-        },
-        mistakes_made: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Exact conceptual traps or calculation mistakes made during the session',
-        },
-        weak_spots: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Specific unresolved weak concepts to drill later',
-        },
-        confidence: { type: 'number', description: '1 (shaky) to 5 (exam-ready mastery)' },
-        next_review_days: {
-          type: 'number',
-          description: 'Spaced-repetition interval in days (default: 1 if confidence<=2, 3 if 3, 7 if >=4)',
-        },
-        source_title: { type: 'string', description: 'Optional chat title or YouTube video title' },
-        source_url: { type: 'string', description: 'Optional source URL (YouTube video, doc, or problem link)' },
+        duration_min: { type: 'number' },
+        problems_attempted: { type: 'number' },
+        problems_solved: { type: 'number' },
+        summary: { type: 'string' },
+        formulas_or_takeaways: { type: 'array', items: { type: 'string' } },
+        mistakes_made: { type: 'array', items: { type: 'string' } },
+        weak_spots: { type: 'array', items: { type: 'string' } },
+        confidence: { type: 'number' },
+        next_review_days: { type: 'number' },
+        source_title: { type: 'string' },
+        source_url: { type: 'string' },
       },
       required: ['source_ai', 'subject', 'topic', 'summary'],
     },
@@ -112,22 +414,20 @@ const MCP_TOOLS = [
   {
     name: 'savantix_get_study_summary',
     description:
-      'Retrieve high-precision Cross-AI study telemetry: total minutes, problem-solving accuracy %, per-AI split, per-subject & per-exam-track split, activity mix, overdue spaced-repetition reviews, unresolved weak spots, and recent detailed sessions.',
+      'Retrieve full live state of the user\'s Savantix workspace: study telemetry, accuracy %, flashcard decks, study materials, active tasks, workspace config + appearance, due reviews, and weak spots.',
     inputSchema: {
       type: 'object',
-      properties: {
-        limit: { type: 'number', description: 'Number of recent study logs to include (default 20)' },
-      },
+      properties: { limit: { type: 'number' } },
     },
   },
   {
     name: 'savantix_get_weak_spots',
-    description: 'List unresolved weak concepts and recent mistake patterns across all connected AIs so you can drill them with the user.',
+    description: 'List unresolved weak concepts and recent mistake patterns across all connected AIs.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'savantix_get_due_reviews',
-    description: 'Return study topics whose spaced-repetition review date is due today or overdue.',
+    description: 'Return all study topics and flashcards whose spaced-repetition review is due today or overdue.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -135,9 +435,7 @@ const MCP_TOOLS = [
     description: 'Mark a weak concept as mastered in the user\'s private Savantix study record.',
     inputSchema: {
       type: 'object',
-      properties: {
-        topic: { type: 'string', description: 'Weak spot topic text to mark mastered' },
-      },
+      properties: { topic: { type: 'string' } },
       required: ['topic'],
     },
   },
@@ -158,7 +456,7 @@ function extractToken(request: Request): string {
   return (url.searchParams.get('token') || '').trim();
 }
 
-function cleanStrList(val: unknown, maxItems = 8, maxLen = 140): string[] {
+function cleanStrList(val: unknown, maxItems = 10, maxLen = 160): string[] {
   if (!Array.isArray(val)) return [];
   return val
     .map((x) => String(x || '').trim().slice(0, maxLen))
@@ -166,30 +464,54 @@ function cleanStrList(val: unknown, maxItems = 8, maxLen = 140): string[] {
     .slice(0, maxItems);
 }
 
+function pushRollbackSnapshot(store: StudyStore, nowIso: string, note: string) {
+  store.rollback_stack.push({
+    rev: store.workspace.rev || 1,
+    saved_at: nowIso,
+    note: note.slice(0, 120),
+    workspace: JSON.parse(JSON.stringify(store.workspace)),
+  });
+  if (store.rollback_stack.length > 15) store.rollback_stack = store.rollback_stack.slice(-15);
+}
+
 async function loadStore(kv: KVNamespace, key: string): Promise<StudyStore> {
   const raw = await kv.get(key);
-  if (!raw) return { entries: [], weak_spots: [], updated_at: new Date().toISOString() };
+  const empty: StudyStore = {
+    entries: [],
+    weak_spots: [],
+    decks: [],
+    materials: [],
+    tasks: [],
+    workspace: { goals: [], rev: 1 },
+    rollback_stack: [],
+    updated_at: new Date().toISOString(),
+  };
+  if (!raw) return empty;
   try {
-    const parsed = JSON.parse(raw) as StudyStore;
+    const p = JSON.parse(raw) as Partial<StudyStore>;
     return {
-      entries: Array.isArray(parsed.entries) ? parsed.entries : [],
-      weak_spots: Array.isArray(parsed.weak_spots) ? parsed.weak_spots : [],
-      updated_at: parsed.updated_at || new Date().toISOString(),
+      entries: Array.isArray(p.entries) ? p.entries : [],
+      weak_spots: Array.isArray(p.weak_spots) ? p.weak_spots : [],
+      decks: Array.isArray(p.decks) ? p.decks : [],
+      materials: Array.isArray(p.materials) ? p.materials : [],
+      tasks: Array.isArray(p.tasks) ? p.tasks : [],
+      workspace: p.workspace && typeof p.workspace === 'object' ? { goals: [], rev: 1, ...p.workspace } : { goals: [], rev: 1 },
+      rollback_stack: Array.isArray(p.rollback_stack) ? p.rollback_stack : [],
+      updated_at: p.updated_at || empty.updated_at,
     };
   } catch {
-    return { entries: [], weak_spots: [], updated_at: new Date().toISOString() };
+    return empty;
   }
 }
 
-function summarizeStore(store: StudyStore, limit = 20) {
+function summarizeStore(store: StudyStore, limit = 25) {
   const bySource: Record<string, { sessions: number; minutes: number }> = {};
   const bySubject: Record<string, { sessions: number; minutes: number; attempted: number; solved: number }> = {};
-  const byActivity: Record<string, { sessions: number; minutes: number }> = {};
   let totalMinutes = 0;
   let totalAttempted = 0;
   let totalSolved = 0;
   const nowMs = Date.now();
-  const dueReviews: Array<{ id: string; subject: string; topic: string; confidence: number; next_review_at: string }> = [];
+  const dueReviews: Array<{ id: string; kind: 'session' | 'flashcard'; subject: string; topic: string; next_review_at: string }> = [];
 
   for (const e of store.entries) {
     const mins = Math.max(0, Number(e.duration_min) || 0);
@@ -211,21 +533,17 @@ function summarizeStore(store: StudyStore, limit = 20) {
     bySubject[subj].attempted += att;
     bySubject[subj].solved += sol;
 
-    const act = (e.activity_type || 'concept_learning').toLowerCase();
-    if (!byActivity[act]) byActivity[act] = { sessions: 0, minutes: 0 };
-    byActivity[act].sessions += 1;
-    byActivity[act].minutes += mins;
+    if (e.next_review_at && Date.parse(e.next_review_at) <= nowMs + 86400000) {
+      dueReviews.push({ id: e.id, kind: 'session', subject: e.subject, topic: e.topic, next_review_at: e.next_review_at });
+    }
+  }
 
-    if (e.next_review_at) {
-      const dueMs = Date.parse(e.next_review_at);
-      if (!Number.isNaN(dueMs) && dueMs <= nowMs + 86400000) {
-        dueReviews.push({
-          id: e.id,
-          subject: e.subject,
-          topic: e.topic,
-          confidence: e.confidence || 3,
-          next_review_at: e.next_review_at,
-        });
+  let totalCards = 0;
+  for (const d of store.decks) {
+    totalCards += d.cards.length;
+    for (const c of d.cards) {
+      if (c.next_review_at && Date.parse(c.next_review_at) <= nowMs + 86400000) {
+        dueReviews.push({ id: c.id, kind: 'flashcard', subject: d.subject, topic: `${d.title}: ${c.front.slice(0, 60)}`, next_review_at: c.next_review_at });
       }
     }
   }
@@ -236,12 +554,20 @@ function summarizeStore(store: StudyStore, limit = 20) {
     total_problems_attempted: totalAttempted,
     total_problems_solved: totalSolved,
     accuracy_pct: totalAttempted > 0 ? Math.round((totalSolved / totalAttempted) * 100) : null,
+    total_decks: store.decks.length,
+    total_flashcards: totalCards,
+    total_materials: store.materials.length,
+    open_tasks_count: store.tasks.filter((t) => !t.completed).length,
     by_source: bySource,
     by_subject: bySubject,
-    by_activity: byActivity,
-    due_reviews: dueReviews.slice(0, 15),
+    due_reviews: dueReviews.slice(0, 25),
     open_weak_spots: store.weak_spots.filter((w) => !w.mastered),
     mastered_count: store.weak_spots.filter((w) => w.mastered).length,
+    decks: store.decks.slice(0, 30),
+    materials: store.materials.slice(0, 40),
+    tasks: store.tasks.slice(0, 60),
+    workspace: store.workspace,
+    rollback_count: store.rollback_stack.length,
     recent_entries: store.entries.slice(0, Math.min(60, Math.max(1, limit))),
     updated_at: store.updated_at,
   };
@@ -263,17 +589,20 @@ export const onRequestOptions: PagesFunction<Env> = async () => new Response(nul
 export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   const url = new URL(request.url);
   const token = extractToken(request);
-  const entryId = (url.searchParams.get('id') || '').trim();
-  if (!token || token.length < 16 || !entryId) {
-    return new Response(JSON.stringify({ ok: false, error: 'Valid token and entry id required.' }), { status: 400, headers: CORS });
+  const itemId = (url.searchParams.get('id') || '').trim();
+  const kind = (url.searchParams.get('kind') || 'entry').trim();
+  if (!token || token.length < 16 || !itemId) {
+    return new Response(JSON.stringify({ ok: false, error: 'Valid token and id required.' }), { status: 400, headers: CORS });
   }
   const kvKey = `mcp_study_${await sha256Hex(token)}`;
   const store = await loadStore(env.SAVANTIX_SYNC_KV, kvKey);
-  const before = store.entries.length;
-  store.entries = store.entries.filter((e) => e.id !== entryId);
+  if (kind === 'deck') store.decks = store.decks.filter((x) => x.id !== itemId);
+  else if (kind === 'material') store.materials = store.materials.filter((x) => x.id !== itemId);
+  else if (kind === 'task') store.tasks = store.tasks.filter((x) => x.id !== itemId);
+  else store.entries = store.entries.filter((x) => x.id !== itemId);
   store.updated_at = new Date().toISOString();
   await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
-  return new Response(JSON.stringify({ ok: true, deleted: before - store.entries.length }), { status: 200, headers: CORS });
+  return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS });
 };
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
@@ -307,9 +636,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     JSON.stringify({
       ok: true,
       server: 'savantix-cross-ai-study-mcp',
-      version: '2.0.0',
+      version: '3.1.0',
       protocol: 'MCP Streamable HTTP (JSON-RPC 2.0)',
-      auth: 'Per-user private Bearer token (Authorization: Bearer <token> or ?token=<token>)',
+      capabilities: ['live_ui_customization', 'flashcards', 'study_materials', 'tasks', 'workspace_control_with_rollback', 'precision_telemetry'],
       tools: MCP_TOOLS.map((t) => t.name),
     }),
     { status: 200, headers: CORS }
@@ -323,6 +652,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     body = await request.json();
   } catch {
     return jsonRpcErr(null, -32700, 'Invalid JSON body', 400);
+  }
+  if (hasForbiddenKeys(body)) {
+    return jsonRpcErr(null, -32602, 'Rejected forbidden prototype-pollution key', 400);
   }
 
   if (url.searchParams.get('action') === 'account_token') {
@@ -345,19 +677,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return jsonRpcOk(id, {
       protocolVersion: '2025-03-26',
       capabilities: { tools: {} },
-      serverInfo: { name: 'Savantix Cross-AI Study MCP', version: '2.0.0' },
+      serverInfo: { name: 'Savantix Full-Control Workspace MCP', version: '3.1.0' },
     });
   }
-  if (method === 'notifications/initialized' || method === 'ping') {
-    return jsonRpcOk(id, {});
-  }
-  if (method === 'tools/list') {
-    return jsonRpcOk(id, { tools: MCP_TOOLS });
-  }
-
-  if (method !== 'tools/call') {
-    return jsonRpcErr(id, -32601, `Method not found: ${String(method)}`);
-  }
+  if (method === 'notifications/initialized' || method === 'ping') return jsonRpcOk(id, {});
+  if (method === 'tools/list') return jsonRpcOk(id, { tools: MCP_TOOLS });
+  if (method !== 'tools/call') return jsonRpcErr(id, -32601, `Method not found: ${String(method)}`);
 
   const token = extractToken(request);
   if (!token || token.length < 16) {
@@ -367,17 +692,228 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const kvKey = `mcp_study_${await sha256Hex(token)}`;
   const toolName = String(params?.name || '');
   const args = (params?.arguments && typeof params.arguments === 'object') ? params.arguments : {};
-
   const store = await loadStore(env.SAVANTIX_SYNC_KV, kvKey);
+  const nowIso = new Date().toISOString();
 
+  // 0. CUSTOMIZE LIVE WEBSITE APPEARANCE (Themes, Accents, Fonts, Icons, Brand, Nav, Custom Links)
+  if (toolName === 'savantix_customize_ui') {
+    const act = String(args.action || 'get');
+    if (act === 'get') {
+      return jsonRpcOk(id, {
+        content: [{ type: 'text', text: JSON.stringify({ appearance: store.workspace.appearance || {}, rev: store.workspace.rev, rollback_count: store.rollback_stack.length }, null, 2) }],
+      });
+    }
+    if (act === 'rollback') {
+      const prev = store.rollback_stack.pop();
+      if (!prev) return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'No previous revision to roll back to.' }) }] });
+      const nextRev = (store.workspace.rev || 1) + 1;
+      store.workspace = { ...prev.workspace, rev: nextRev };
+      store.updated_at = nowIso;
+      await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+      return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, rolled_back_to_rev: prev.rev, new_rev: nextRev, appearance: store.workspace.appearance || {} }) }] });
+    }
+    pushRollbackSnapshot(store, nowIso, String(args.note || (act === 'reset' ? 'Reset UI to default' : 'LLM UI customization')));
+    if (act === 'reset') {
+      delete store.workspace.appearance;
+    } else {
+      store.workspace.appearance = sanitizeAppearancePatch(store.workspace.appearance, args);
+    }
+    store.workspace.rev = (store.workspace.rev || 1) + 1;
+    store.updated_at = nowIso;
+    await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+    return jsonRpcOk(id, {
+      content: [{ type: 'text', text: JSON.stringify({ ok: true, rev: store.workspace.rev, appearance: store.workspace.appearance || {}, rollback_available: true }, null, 2) }],
+    });
+  }
+
+  // 1. CREATE / APPEND FLASHCARD DECK
+  if (toolName === 'savantix_create_flashcard_deck') {
+    const title = String(args.title || 'Untitled Deck').trim().slice(0, 120);
+    const subject = String(args.subject || 'General').trim().slice(0, 60);
+    const examTrack = String(args.exam_track || 'General').trim().slice(0, 60);
+    const srcAi = String(args.source_ai || 'gemini').toLowerCase().slice(0, 32);
+    const rawCards = Array.isArray(args.cards) ? args.cards.slice(0, 40) : [];
+    const newCards: Flashcard[] = rawCards
+      .filter((c: any) => c && c.front && c.back)
+      .map((c: any) => ({
+        id: `fc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        front: String(c.front).trim().slice(0, 500),
+        back: String(c.back).trim().slice(0, 900),
+        hint: c.hint ? String(c.hint).trim().slice(0, 240) : undefined,
+        formula: c.formula ? String(c.formula).trim().slice(0, 240) : undefined,
+        recall_state: 'new',
+        interval_days: 1,
+        next_review_at: nowIso,
+        reviews: 0,
+      }));
+    if (!newCards.length) return jsonRpcErr(id, -32602, 'Provide at least 1 card with front and back.');
+
+    const existing = store.decks.find((d) => d.title.toLowerCase() === title.toLowerCase());
+    let deck: FlashcardDeck;
+    if (existing) {
+      existing.cards.push(...newCards);
+      existing.updated_at = nowIso;
+      deck = existing;
+    } else {
+      deck = {
+        id: `dk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        subject,
+        exam_track: examTrack,
+        source_ai: srcAi,
+        cards: newCards,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      store.decks.unshift(deck);
+      if (store.decks.length > 40) store.decks = store.decks.slice(0, 40);
+    }
+    store.updated_at = nowIso;
+    await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+    return jsonRpcOk(id, {
+      content: [{ type: 'text', text: JSON.stringify({ ok: true, deck_id: deck.id, title: deck.title, cards_added: newCards.length, total_cards: deck.cards.length }, null, 2) }],
+    });
+  }
+
+  // 2. GRADE FLASHCARD (Dunlosky 3-state Solid / Shaky / Blank)
+  if (toolName === 'savantix_grade_flashcard') {
+    const deck = store.decks.find((d) => d.id === String(args.deck_id || ''));
+    const card = deck?.cards.find((c) => c.id === String(args.card_id || ''));
+    if (!deck || !card) return jsonRpcErr(id, -32602, 'Deck or card not found.');
+    const st = String(args.recall_state || 'shaky') as 'solid' | 'shaky' | 'blank';
+    card.recall_state = st;
+    card.reviews = (card.reviews || 0) + 1;
+    card.interval_days = st === 'blank' ? 1 : st === 'shaky' ? Math.max(1, Math.round(card.interval_days * 1.2)) : Math.min(30, Math.max(3, Math.round(card.interval_days * 2.2)));
+    card.next_review_at = new Date(Date.now() + card.interval_days * 86400000).toISOString();
+    deck.updated_at = nowIso;
+    store.updated_at = nowIso;
+    await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+    return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, card }) }] });
+  }
+
+  // 3. SAVE STUDY MATERIAL (Formula Sheets, Derivations, Notes, Problem Sets)
+  if (toolName === 'savantix_save_study_material') {
+    const title = String(args.title || 'Untitled Material').trim().slice(0, 140);
+    const subject = String(args.subject || 'General').trim().slice(0, 60);
+    const kind = (['formula_sheet', 'derivation', 'concept_note', 'cheat_sheet', 'problem_set'].includes(String(args.kind))
+      ? String(args.kind)
+      : 'concept_note') as StudyMaterial['kind'];
+    const content = String(args.content_markdown || '').trim().slice(0, 12000);
+    if (!content) return jsonRpcErr(id, -32602, 'content_markdown is required.');
+
+    const existing = store.materials.find((m) => m.title.toLowerCase() === title.toLowerCase());
+    let mat: StudyMaterial;
+    if (existing) {
+      existing.content_markdown = content;
+      existing.kind = kind;
+      existing.subject = subject;
+      existing.tags = cleanStrList(args.tags, 8, 40);
+      existing.updated_at = nowIso;
+      mat = existing;
+    } else {
+      mat = {
+        id: `mat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        subject,
+        kind,
+        source_ai: String(args.source_ai || 'gemini').toLowerCase().slice(0, 32),
+        content_markdown: content,
+        tags: cleanStrList(args.tags, 8, 40),
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      store.materials.unshift(mat);
+      if (store.materials.length > 50) store.materials = store.materials.slice(0, 50);
+    }
+    store.updated_at = nowIso;
+    await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+    return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, material_id: mat.id, title: mat.title, kind: mat.kind }) }] });
+  }
+
+  // 4. MANAGE TASKS & STUDY BLOCKS
+  if (toolName === 'savantix_manage_tasks') {
+    const act = String(args.action || 'list');
+    if (act === 'list') {
+      return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ tasks: store.tasks }, null, 2) }] });
+    }
+    if (act === 'add') {
+      const title = String(args.title || '').trim().slice(0, 180);
+      if (!title) return jsonRpcErr(id, -32602, 'title is required for action=add');
+      const t: WorkspaceTask = {
+        id: `tsk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        subject: String(args.subject || 'General').trim().slice(0, 60),
+        due_date: args.due_date ? String(args.due_date).trim().slice(0, 20) : undefined,
+        scheduled_slot: args.scheduled_slot ? String(args.scheduled_slot).trim().slice(0, 40) : undefined,
+        duration_min: Math.min(240, Math.max(5, Number(args.duration_min) || 25)),
+        mode: (['retrieval', 'problem_solving', 'revision', 'lecture', 'general'].includes(String(args.mode)) ? String(args.mode) : 'retrieval') as WorkspaceTask['mode'],
+        completed: false,
+        source_ai: String(args.source_ai || 'gemini').toLowerCase().slice(0, 32),
+        created_at: nowIso,
+      };
+      store.tasks.unshift(t);
+      if (store.tasks.length > 100) store.tasks = store.tasks.slice(0, 100);
+      store.updated_at = nowIso;
+      await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+      return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, task: t }) }] });
+    }
+    const tid = String(args.task_id || '');
+    if (act === 'complete' || act === 'uncomplete') {
+      const found = store.tasks.find((t) => t.id === tid);
+      if (!found) return jsonRpcErr(id, -32602, 'task_id not found');
+      found.completed = act === 'complete';
+      store.updated_at = nowIso;
+      await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+      return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, task: found }) }] });
+    }
+    if (act === 'delete') {
+      store.tasks = store.tasks.filter((t) => t.id !== tid);
+      store.updated_at = nowIso;
+      await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+      return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, deleted: tid }) }] });
+    }
+    return jsonRpcErr(id, -32602, `Invalid task action: ${act}`);
+  }
+
+  // 5. MANAGE WORKSPACE (Safe Allowlisted Control + Immutable 15-Rev Rollback Ring Buffer)
+  if (toolName === 'savantix_manage_workspace') {
+    const act = String(args.action || 'get');
+    if (act === 'get') {
+      return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ workspace: store.workspace, rollback_count: store.rollback_stack.length }, null, 2) }] });
+    }
+    if (act === 'rollback') {
+      const prev = store.rollback_stack.pop();
+      if (!prev) return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'No previous revision to roll back to.' }) }] });
+      const nextRev = (store.workspace.rev || 1) + 1;
+      store.workspace = { ...prev.workspace, rev: nextRev };
+      store.updated_at = nowIso;
+      await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+      return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, rolled_back_to_rev: prev.rev, new_rev: nextRev, workspace: store.workspace }) }] });
+    }
+    pushRollbackSnapshot(store, nowIso, String(args.note || 'LLM workspace update'));
+
+    if (typeof args.exam_target === 'string') store.workspace.exam_target = args.exam_target.trim().slice(0, 100);
+    if (typeof args.exam_date === 'string') store.workspace.exam_date = args.exam_date.trim().slice(0, 20);
+    if (args.school_days_per_week === 5 || args.school_days_per_week === 6) store.workspace.school_days_per_week = args.school_days_per_week;
+    if (typeof args.focus_banner === 'string') store.workspace.focus_banner = args.focus_banner.trim().slice(0, 200);
+    if (Array.isArray(args.goals)) store.workspace.goals = cleanStrList(args.goals, 10, 140);
+    if (args.appearance && typeof args.appearance === 'object') {
+      store.workspace.appearance = sanitizeAppearancePatch(store.workspace.appearance, args.appearance);
+    }
+    store.workspace.rev = (store.workspace.rev || 1) + 1;
+    store.updated_at = nowIso;
+    await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
+    return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, workspace: store.workspace, rollback_available: true }) }] });
+  }
+
+  // 6. LOG HIGH-PRECISION STUDY SESSION
   if (toolName === 'savantix_log_study_session') {
     const confidence = Math.min(5, Math.max(1, Number(args.confidence) || 3));
     const attempted = Math.max(0, Math.min(500, Number(args.problems_attempted) || 0));
     const solved = Math.max(0, Math.min(attempted, Number(args.problems_solved) || 0));
     const defaultDays = confidence <= 2 ? 1 : confidence === 3 ? 3 : 7;
     const reviewDays = Math.min(60, Math.max(1, Number(args.next_review_days) || defaultDays));
-    const now = new Date();
-    const nextReviewIso = new Date(now.getTime() + reviewDays * 86400000).toISOString();
+    const nextReviewIso = new Date(Date.now() + reviewDays * 86400000).toISOString();
 
     const entry: StudyEntry = {
       id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -398,7 +934,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       next_review_at: nextReviewIso,
       source_title: args.source_title ? String(args.source_title).trim().slice(0, 140) : undefined,
       source_url: args.source_url && /^https?:\/\//i.test(String(args.source_url)) ? String(args.source_url).trim().slice(0, 300) : undefined,
-      created_at: now.toISOString(),
+      created_at: nowIso,
     };
 
     store.entries.unshift(entry);
@@ -407,39 +943,23 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     for (const wsTopic of entry.weak_spots) {
       const exists = store.weak_spots.find((w) => !w.mastered && w.topic.toLowerCase() === wsTopic.toLowerCase());
       if (!exists) {
-        store.weak_spots.unshift({
-          topic: wsTopic,
-          subject: entry.subject,
-          source_ai: entry.source_ai,
-          mastered: false,
-          added_at: entry.created_at,
-        });
+        store.weak_spots.unshift({ topic: wsTopic, subject: entry.subject, source_ai: entry.source_ai, mastered: false, added_at: nowIso });
       }
     }
     if (store.weak_spots.length > 150) store.weak_spots = store.weak_spots.slice(0, 150);
-    store.updated_at = entry.created_at;
+    store.updated_at = nowIso;
 
     await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
-    return jsonRpcOk(id, {
-      content: [
-        {
-          type: 'text',
-          text: JSON.stringify({ ok: true, logged: entry, total_sessions: store.entries.length }, null, 2),
-        },
-      ],
-    });
+    return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, logged: entry, total_sessions: store.entries.length }, null, 2) }] });
   }
 
   if (toolName === 'savantix_get_study_summary') {
-    const summary = summarizeStore(store, Number(args.limit) || 20);
-    return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }] });
+    return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify(summarizeStore(store, Number(args.limit) || 20), null, 2) }] });
   }
 
   if (toolName === 'savantix_get_weak_spots') {
     const open = store.weak_spots.filter((w) => !w.mastered);
-    const recentMistakes = store.entries
-      .flatMap((e) => (e.mistakes_made || []).map((m) => ({ subject: e.subject, topic: e.topic, mistake: m })))
-      .slice(0, 15);
+    const recentMistakes = store.entries.flatMap((e) => (e.mistakes_made || []).map((m) => ({ subject: e.subject, topic: e.topic, mistake: m }))).slice(0, 15);
     return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ open_weak_spots: open, recent_mistakes: recentMistakes }, null, 2) }] });
   }
 
@@ -454,11 +974,11 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     for (const w of store.weak_spots) {
       if (!w.mastered && w.topic.toLowerCase().includes(target) && target.length > 0) {
         w.mastered = true;
-        w.mastered_at = new Date().toISOString();
+        w.mastered_at = nowIso;
         updated += 1;
       }
     }
-    store.updated_at = new Date().toISOString();
+    store.updated_at = nowIso;
     await env.SAVANTIX_SYNC_KV.put(kvKey, JSON.stringify(store));
     return jsonRpcOk(id, { content: [{ type: 'text', text: JSON.stringify({ ok: true, marked_mastered: updated }) }] });
   }
