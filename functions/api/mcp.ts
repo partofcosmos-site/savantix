@@ -1,3 +1,26 @@
+import firebaseConfig from '../../firebase-applet-config.json';
+
+async function verifyFirebaseIdToken(request: Request): Promise<{ uid: string; email: string } | null> {
+  const auth = request.headers.get('Authorization') || '';
+  if (!auth.toLowerCase().startsWith('bearer ')) return null;
+  const idToken = auth.slice(7).trim();
+  if (!idToken || idToken.length < 40) return null;
+  try {
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${firebaseConfig.apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    });
+    if (!res.ok) return null;
+    const data: any = await res.json();
+    const u = data?.users?.[0];
+    if (!u?.localId) return null;
+    return { uid: String(u.localId), email: String(u.email || u.localId).toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
 // Cloudflare Pages Function: /api/mcp (v4.0 — Full-Site Omnipotent Savantix MCP Control Plane)
 // Privacy-first, multi-tenant Streamable HTTP JSON-RPC 2.0 MCP Server (16 Tools).
 // Gives any connected LLM (Gemini, ChatGPT, Claude) safe, reversible full control over EVERY Savantix feature:
@@ -778,11 +801,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const token = extractToken(request);
 
   if (action === 'account_token') {
-    const accountId = (url.searchParams.get('account_id') || '').trim();
-    if (!accountId || accountId.length < 6) {
-      return new Response(JSON.stringify({ ok: false, error: 'Valid account_id required.' }), { status: 400, headers: CORS });
+    const verified = await verifyFirebaseIdToken(request);
+    if (!verified) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized: verified Firebase sign-in required.' }), { status: 401, headers: CORS });
     }
-    const acctKey = `mcp_acct_${await sha256Hex(accountId.toLowerCase())}`;
+    const acctKey = `mcp_acct_${await sha256Hex(verified.email)}`;
     const savedToken = await env.SAVANTIX_SYNC_KV.get(acctKey);
     return new Response(JSON.stringify({ ok: true, token: savedToken || null }), { status: 200, headers: CORS });
   }
@@ -841,15 +864,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   if (url.searchParams.get('action') === 'account_token') {
-    const accountId = String(body?.account_id || '').trim();
-    const newToken = String(body?.token || '').trim();
-    if (!accountId || accountId.length < 6 || !newToken || newToken.length < 16) {
-      return new Response(JSON.stringify({ ok: false, error: 'Valid account_id and token (>=16 chars) required.' }), {
-        status: 400,
-        headers: CORS,
-      });
+    const verified = await verifyFirebaseIdToken(request);
+    if (!verified) {
+      return new Response(JSON.stringify({ ok: false, error: 'Unauthorized: verified Firebase sign-in required.' }), { status: 401, headers: CORS });
     }
-    const acctKey = `mcp_acct_${await sha256Hex(accountId.toLowerCase())}`;
+    const newToken = String(body?.token || '').trim();
+    if (!newToken || newToken.length < 16) {
+      return new Response(JSON.stringify({ ok: false, error: 'Valid token (>=16 chars) required.' }), { status: 400, headers: CORS });
+    }
+    const acctKey = `mcp_acct_${await sha256Hex(verified.email)}`;
     await env.SAVANTIX_SYNC_KV.put(acctKey, newToken);
     return new Response(JSON.stringify({ ok: true, synced: true }), { status: 200, headers: CORS });
   }

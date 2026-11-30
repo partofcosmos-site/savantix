@@ -22,6 +22,7 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
+import { auth } from '../firebase';
 import {
   broadcastMcpWorkspaceUpdate,
   MCP_TOKEN_KEY,
@@ -182,24 +183,26 @@ export const CrossAIMCPHub: React.FC = () => {
     } catch {}
   };
 
-  // Sync account-bound private token across devices
+  // Sync account-bound private token across devices (verified via Firebase ID token)
   useEffect(() => {
     if (isGuest || !user?.uid) return;
-    const accountId = user.email || user.uid;
     (async () => {
       try {
-        const res = await fetch(`/api/mcp?action=account_token&account_id=${encodeURIComponent(accountId)}`);
+        const idToken = await auth.currentUser?.getIdToken?.();
+        if (!idToken) return;
+        const headers = { Authorization: `Bearer ${idToken}` };
+        const res = await fetch('/api/mcp?action=account_token', { headers });
         const data = await res.json();
         if (data?.ok && data.token && data.token.length >= 16) {
           if (data.token !== token) {
             localStorage.setItem(MCP_TOKEN_KEY, data.token);
             setToken(data.token);
           }
-        } else {
+        } else if (res.ok) {
           await fetch('/api/mcp?action=account_token', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ account_id: accountId, token }),
+            headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token }),
           });
         }
       } catch {}
@@ -315,18 +318,33 @@ export const CrossAIMCPHub: React.FC = () => {
     flashStatus('Restored default Savantix appearance');
   };
 
+  const syncTokenToAccount = async (nextTok: string) => {
+    if (isGuest || !user?.uid) return;
+    try {
+      const idToken = await auth.currentUser?.getIdToken?.();
+      if (!idToken) return;
+      await fetch('/api/mcp?action=account_token', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: nextTok }),
+      });
+    } catch {}
+  };
+
+  const handleRotateToken = async () => {
+    const fresh = generatePrivateToken();
+    localStorage.setItem(MCP_TOKEN_KEY, fresh);
+    setToken(fresh);
+    await syncTokenToAccount(fresh);
+    flashStatus('Rotated private MCP token ? update your MCP URL in Gemini/ChatGPT/Claude');
+  };
+
   const handleImportToken = async () => {
     const clean = tokenInput.trim();
     if (clean.length < 16) return flashStatus('Token must be at least 16 characters');
     localStorage.setItem(MCP_TOKEN_KEY, clean);
     setToken(clean);
-    if (!isGuest && user?.uid) {
-      await fetch('/api/mcp?action=account_token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ account_id: user.email || user.uid, token: clean }),
-      }).catch(() => {});
-    }
+    await syncTokenToAccount(clean);
     setShowTokenImport(false);
     setTokenInput('');
     flashStatus('Private MCP token updated & synced');
