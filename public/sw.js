@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'savantix-pwa-v16';
+﻿const CACHE_NAME = 'savantix-pwa-v17';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/favicon.svg',

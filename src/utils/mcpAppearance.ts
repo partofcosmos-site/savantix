@@ -32,6 +32,8 @@ import {
 import { applyTheme, toggleTheme } from './themeManager';
 import { useAppContext } from '../context/AppContext';
 import { loadInstitutionalState, saveInstitutionalState } from '../services/attendanceRegulatorService';
+import { CloudSyncService } from '../services/cloudSyncService';
+import { auth } from '../firebase';
 
 export interface NavOverride {
   label?: string;
@@ -345,6 +347,14 @@ export function useMcpWorkspaceSync() {
 
     // Wait until AppContext has an authenticated user (or guest session) so writes are never silently dropped
     if (activeUser || activeGuest) {
+      const canonicalId = !activeGuest && activeUser?.email ? CloudSyncService.getCanonicalUid(activeUser.email) : '';
+      const deletedLogIds = new Set<string>();
+      if (canonicalId) {
+        try {
+          const rawDel = localStorage.getItem(`savantix_deleted_logs_${canonicalId}`);
+          if (rawDel) for (const id of JSON.parse(rawDel)) deletedLogIds.add(String(id));
+        } catch {}
+      }
       const existingLogIds = new Set<string>((currentLogs || []).map((l: any) => String(l?.id || '')));
       const existingGoalIds = new Set<string>((currentGoals || []).map((g: any) => String(g?.id || '')));
       const existingJourIds = new Set<string>((currentJournal || []).map((j: any) => String(j?.id || '')));
@@ -354,7 +364,7 @@ export function useMcpWorkspaceSync() {
         for (const e of data.recent_entries.slice(0, 50)) {
           if (!e?.id) continue;
           const mirrorId = `mcp_${e.id}`;
-          if (existingLogIds.has(mirrorId)) continue;
+          if (existingLogIds.has(mirrorId) || deletedLogIds.has(mirrorId)) continue;
           try {
             const created = await actionsRef.current.addLog({
               id: mirrorId,
@@ -529,7 +539,22 @@ export function useMcpWorkspaceSync() {
 
   const syncFromEdge = useCallback(async () => {
     try {
-      const token = localStorage.getItem(MCP_TOKEN_KEY);
+      let token = localStorage.getItem(MCP_TOKEN_KEY);
+      if ((!token || token.length < 16) && !stateRef.current.isGuest && stateRef.current.user?.uid) {
+        try {
+          const idToken = await auth.currentUser?.getIdToken?.();
+          if (idToken) {
+            const tRes = await fetch('/api/mcp?action=account_token', {
+              headers: { Authorization: `Bearer ${idToken}` },
+            });
+            const tData = await tRes.json();
+            if (tData?.ok && typeof tData.token === 'string' && tData.token.length >= 16) {
+              token = tData.token;
+              localStorage.setItem(MCP_TOKEN_KEY, token);
+            }
+          }
+        } catch {}
+      }
       if (!token || token.length < 16) return;
       const res = await fetch(`/api/mcp?action=feed&token=${encodeURIComponent(token)}`);
       if (!res.ok) return;

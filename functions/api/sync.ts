@@ -145,9 +145,13 @@ function mergePayloads(existing: any, incoming: any): any {
     };
   }
 
+  const rawAtt = Array.isArray(incoming.attendance) ? incoming.attendance : (Array.isArray(existing.attendance) ? existing.attendance : []);
+  const cleanAttendance = rawAtt.filter((x: any) => x && typeof x.name === 'string' && typeof x.attended === 'number');
+
   return {
     ...existing,
     ...incoming,
+    attendance: cleanAttendance,
     logs: mergedLogs,
     goals: mergedGoals,
     journal: mergedJournal,
