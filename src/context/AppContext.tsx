@@ -574,22 +574,27 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     if (!user) return;
     const normalized = normalizeLogData(logData, user.uid);
     const newLog = {
-      id: 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+      id: logData.id ? String(logData.id) : ('log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7)),
       ...normalized,
-      createdAt: new Date().toISOString()
+      createdAt: logData.createdAt || new Date().toISOString()
     };
     
-    // 1. Optimistic state & persistent storage
+    // 1. Optimistic state & persistent storage (functional update prevents stale-closure drops in batch loops)
     const canonicalId = CloudSyncService.getCanonicalUid(user.email);
-    const updatedLogs = [newLog, ...logs];
-    setLogs(updatedLogs);
-    localStorage.setItem(isGuest ? `${GUEST_STORAGE_PREFIX}logs` : `savantix_user_logs_${user.uid}`, JSON.stringify(updatedLogs));
-    if (!isGuest && canonicalId) {
-      localStorage.setItem(`savantix_user_logs_${canonicalId}`, JSON.stringify(updatedLogs));
-    }
-    localStorage.setItem('savantix_logs_backup_latest', JSON.stringify(updatedLogs));
+    const primaryKey = isGuest ? `${GUEST_STORAGE_PREFIX}logs` : `savantix_user_logs_${user.uid}`;
+    setLogs(prev => {
+      const updatedLogs = [newLog, ...prev.filter(l => l.id !== newLog.id)];
+      try {
+        localStorage.setItem(primaryKey, JSON.stringify(updatedLogs));
+        if (!isGuest && canonicalId) {
+          localStorage.setItem(`savantix_user_logs_${canonicalId}`, JSON.stringify(updatedLogs));
+        }
+        localStorage.setItem('savantix_logs_backup_latest', JSON.stringify(updatedLogs));
+      } catch {}
+      return updatedLogs;
+    });
 
-    // 2. Safe background Firestore update & Cloud Push
+    // 2. Safe background Firestore update & guaranteed Edge KV Cloud Push
     if (!isGuest) {
       try {
         const logsRef = collection(db, 'users', user.uid, 'logs');
@@ -597,10 +602,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           ...normalized,
           createdAt: f.serverTimestamp()
         }));
-        CloudSyncService.pushToCloud(user.email, user.uid);
       } catch (err) {
         console.warn("Firestore addLog background sync notice:", err);
       }
+      CloudSyncService.pushToCloud(user.email, user.uid).catch(() => {});
     }
     return newLog;
   };
@@ -702,21 +707,26 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const targetDate = goalData.targetDate ? String(goalData.targetDate).substring(0, 10) : undefined;
     
     const newGoal = {
-      id: 'goal_' + Date.now(),
+      id: goalData.id ? String(goalData.id) : ('goal_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6)),
       uid: user.uid,
       ...goalData,
       title,
       description: desc,
       completed,
       targetDate,
-      createdAt: new Date().toISOString()
+      createdAt: goalData.createdAt || new Date().toISOString()
     };
-    const updated = [newGoal, ...goals];
-    setGoals(updated);
-    localStorage.setItem(isGuest ? `${GUEST_STORAGE_PREFIX}goals` : `savantix_user_goals_${user.uid}`, JSON.stringify(updated));
-    if (!isGuest && canonicalId) {
-      localStorage.setItem(`savantix_user_goals_${canonicalId}`, JSON.stringify(updated));
-    }
+    const primaryGoalKey = isGuest ? `${GUEST_STORAGE_PREFIX}goals` : `savantix_user_goals_${user.uid}`;
+    setGoals(prev => {
+      const updated = [newGoal, ...prev.filter(g => g.id !== newGoal.id)];
+      try {
+        localStorage.setItem(primaryGoalKey, JSON.stringify(updated));
+        if (!isGuest && canonicalId) {
+          localStorage.setItem(`savantix_user_goals_${canonicalId}`, JSON.stringify(updated));
+        }
+      } catch {}
+      return updated;
+    });
 
     if (!isGuest) {
       try {
@@ -729,10 +739,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           ...(targetDate ? { targetDate } : {}),
           createdAt: f.serverTimestamp()
         }));
-        CloudSyncService.pushToCloud(user.email, user.uid);
       } catch (err) {
         console.warn("Firestore addGoal background sync notice:", err);
       }
+      CloudSyncService.pushToCloud(user.email, user.uid).catch(() => {});
     }
     return newGoal;
   };
@@ -788,20 +798,25 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const date = (entryData.date ? String(entryData.date) : new Date().toISOString().substring(0, 10)).substring(0, 10);
     
     const newEntry = {
-      id: 'jour_' + Date.now(),
+      id: entryData.id ? String(entryData.id) : ('jour_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6)),
       uid: user.uid,
       ...entryData,
       title,
       content,
       date,
-      createdAt: new Date().toISOString()
+      createdAt: entryData.createdAt || new Date().toISOString()
     };
-    const updated = [newEntry, ...journalEntries];
-    setJournalEntries(updated);
-    localStorage.setItem(isGuest ? `${GUEST_STORAGE_PREFIX}journal` : `savantix_user_journal_${user.uid}`, JSON.stringify(updated));
-    if (!isGuest && canonicalId) {
-      localStorage.setItem(`savantix_user_journal_${canonicalId}`, JSON.stringify(updated));
-    }
+    const primaryJourKey = isGuest ? `${GUEST_STORAGE_PREFIX}journal` : `savantix_user_journal_${user.uid}`;
+    setJournalEntries(prev => {
+      const updated = [newEntry, ...prev.filter(j => j.id !== newEntry.id)];
+      try {
+        localStorage.setItem(primaryJourKey, JSON.stringify(updated));
+        if (!isGuest && canonicalId) {
+          localStorage.setItem(`savantix_user_journal_${canonicalId}`, JSON.stringify(updated));
+        }
+      } catch {}
+      return updated;
+    });
 
     if (!isGuest) {
       try {
@@ -813,10 +828,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           date,
           createdAt: f.serverTimestamp()
         }));
-        CloudSyncService.pushToCloud(user.email, user.uid);
       } catch (err) {
         console.warn("Firestore addJournalEntry background sync notice:", err);
       }
+      CloudSyncService.pushToCloud(user.email, user.uid).catch(() => {});
     }
     return newEntry;
   };

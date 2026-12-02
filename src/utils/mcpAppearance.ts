@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { applyTheme, toggleTheme } from './themeManager';
 import { useAppContext } from '../context/AppContext';
+import { loadInstitutionalState, saveInstitutionalState } from '../services/attendanceRegulatorService';
 
 export interface NavOverride {
   label?: string;
@@ -304,10 +305,25 @@ function saveIdSet(key: string, set: Set<string>) {
   } catch {}
 }
 
+function toLocalDateStr(iso?: string): string {
+  try {
+    const d = iso ? new Date(iso) : new Date();
+    if (!isNaN(d.getTime())) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+  } catch {}
+  return new Date().toISOString().slice(0, 10);
+}
+
 export function useMcpWorkspaceSync() {
-  const { addLog, addGoal, addJournalEntry, forceSyncNow } = useAppContext();
+  const { user, isGuest, logs, goals, journalEntries, addLog, addGoal, addJournalEntry, forceSyncNow } = useAppContext();
   const actionsRef = useRef({ addLog, addGoal, addJournalEntry, forceSyncNow });
   actionsRef.current = { addLog, addGoal, addJournalEntry, forceSyncNow };
+  const stateRef = useRef({ user, isGuest, logs, goals, journalEntries });
+  stateRef.current = { user, isGuest, logs, goals, journalEntries };
 
   const [workspace, setWorkspace] = useState<McpWorkspaceConfig | null>(() => {
     try {
@@ -325,72 +341,83 @@ export function useMcpWorkspaceSync() {
   });
 
   const mirrorFullSiteState = useCallback(async (data: any) => {
-    const ingested = loadIdSet(INGESTED_IDS_KEY);
-    let ingestedDirty = false;
+    const { user: activeUser, isGuest: activeGuest, logs: currentLogs, goals: currentGoals, journalEntries: currentJournal } = stateRef.current;
 
-    // 1. Mirror MCP Study Sessions into AppContext logs (Dashboard, Heatmap, Streak, Analytics)
-    if (Array.isArray(data.recent_entries)) {
-      for (const e of data.recent_entries.slice(0, 15)) {
-        if (!e?.id || ingested.has(e.id)) continue;
-        ingested.add(e.id);
-        ingestedDirty = true;
-        try {
-          await actionsRef.current.addLog({
-            date: String(e.created_at || new Date().toISOString()).slice(0, 10),
-            subject: e.subject || 'General',
-            topic: e.topic || 'Study Session',
-            subtopic: (e.subtopics && e.subtopics[0]) || e.source_ai || 'MCP',
-            durationMinutes: Number(e.duration_min) || 25,
-            problemsSolved: Number(e.problems_solved) || 0,
-            mistakes: Array.isArray(e.mistakes_made) ? e.mistakes_made : [],
-            efficiencyScore: Math.min(10, (Number(e.confidence) || 3) * 2),
-            focusScore: Math.min(10, (Number(e.confidence) || 3) * 2),
-            notes: e.summary || '',
-            rawText: `[${e.source_ai || 'MCP'}] ${e.subject}: ${e.topic} — ${e.summary || ''}`,
-          });
-        } catch {}
+    // Wait until AppContext has an authenticated user (or guest session) so writes are never silently dropped
+    if (activeUser || activeGuest) {
+      const existingLogIds = new Set<string>((currentLogs || []).map((l: any) => String(l?.id || '')));
+      const existingGoalIds = new Set<string>((currentGoals || []).map((g: any) => String(g?.id || '')));
+      const existingJourIds = new Set<string>((currentJournal || []).map((j: any) => String(j?.id || '')));
+
+      // 1. Mirror MCP Study Sessions into AppContext logs (Dashboard, Heatmap, Streak, Analytics)
+      if (Array.isArray(data.recent_entries)) {
+        for (const e of data.recent_entries.slice(0, 50)) {
+          if (!e?.id) continue;
+          const mirrorId = `mcp_${e.id}`;
+          if (existingLogIds.has(mirrorId)) continue;
+          try {
+            const created = await actionsRef.current.addLog({
+              id: mirrorId,
+              date: toLocalDateStr(e.created_at),
+              createdAt: e.created_at || new Date().toISOString(),
+              subject: e.subject || 'General',
+              topic: e.topic || 'Study Session',
+              subtopic: (e.subtopics && e.subtopics[0]) || e.source_ai || 'MCP',
+              durationMinutes: Number(e.duration_min) || 25,
+              problemsSolved: Number(e.problems_solved) || 0,
+              mistakes: Array.isArray(e.mistakes_made) ? e.mistakes_made : [],
+              efficiencyScore: Math.min(10, (Number(e.confidence) || 3) * 2),
+              focusScore: Math.min(10, (Number(e.confidence) || 3) * 2),
+              notes: e.summary || '',
+              rawText: `[${e.source_ai || 'MCP'}] ${e.subject}: ${e.topic} - ${e.summary || ''}`,
+            });
+            if (created) existingLogIds.add(mirrorId);
+          } catch {}
+        }
+      }
+
+      // 2. Mirror MCP Goals into AppContext goals (/goals)
+      if (Array.isArray(data.goals_items)) {
+        for (const g of data.goals_items.slice(0, 30)) {
+          if (!g?.id) continue;
+          const mirrorId = `mcp_goal_${g.id}`;
+          if (existingGoalIds.has(mirrorId)) continue;
+          try {
+            const created = await actionsRef.current.addGoal({
+              id: mirrorId,
+              title: g.title,
+              description: g.description || '',
+              category: g.category || 'General',
+              priority: g.priority || 'Medium',
+              targetDate: g.targetDate || null,
+              completed: Boolean(g.completed),
+            });
+            if (created) existingGoalIds.add(mirrorId);
+          } catch {}
+        }
+      }
+
+      // 3. Mirror MCP Journal entries into AppContext journal (/journal)
+      if (Array.isArray(data.journal)) {
+        for (const j of data.journal.slice(0, 30)) {
+          if (!j?.id) continue;
+          const mirrorId = `mcp_jour_${j.id}`;
+          if (existingJourIds.has(mirrorId)) continue;
+          try {
+            const created = await actionsRef.current.addJournalEntry({
+              id: mirrorId,
+              title: j.title,
+              date: j.date,
+              mood: j.mood || 4,
+              wins: j.wins || '',
+              struggles: j.struggles || '',
+              content: j.content || '',
+            });
+            if (created) existingJourIds.add(mirrorId);
+          } catch {}
+        }
       }
     }
-
-    // 2. Mirror MCP Goals into AppContext goals (/goals)
-    if (Array.isArray(data.goals_items)) {
-      for (const g of data.goals_items.slice(0, 20)) {
-        if (!g?.id || ingested.has(g.id)) continue;
-        ingested.add(g.id);
-        ingestedDirty = true;
-        try {
-          await actionsRef.current.addGoal({
-            title: g.title,
-            description: g.description || '',
-            category: g.category || 'General',
-            priority: g.priority || 'Medium',
-            targetDate: g.targetDate || null,
-            completed: Boolean(g.completed),
-          });
-        } catch {}
-      }
-    }
-
-    // 3. Mirror MCP Journal entries into AppContext journal (/journal)
-    if (Array.isArray(data.journal)) {
-      for (const j of data.journal.slice(0, 20)) {
-        if (!j?.id || ingested.has(j.id)) continue;
-        ingested.add(j.id);
-        ingestedDirty = true;
-        try {
-          await actionsRef.current.addJournalEntry({
-            title: j.title,
-            date: j.date,
-            mood: j.mood || 4,
-            wins: j.wins || '',
-            struggles: j.struggles || '',
-            content: j.content || '',
-          });
-        } catch {}
-      }
-    }
-
-    if (ingestedDirty) saveIdSet(INGESTED_IDS_KEY, ingested);
 
     // 4. Mirror Exam Countdowns into savantix_exam_targets (ExamCountdown + Analytics)
     if (Array.isArray(data.exam_targets) && data.exam_targets.length > 0) {
@@ -404,16 +431,71 @@ export function useMcpWorkspaceSync() {
       } catch {}
     }
 
-    // 5. Mirror Attendance Records into savantix_attendance_data_v1 (/attendance)
-    if (Array.isArray(data.attendance_records) && data.attendance_records.length > 0) {
+    // 5. Clean any legacy pollution in savantix_attendance_data_v1 and mirror MCP absences into Institutional Attendance (/attendance)
+    try {
+      const rawLegacy = localStorage.getItem('savantix_attendance_data_v1');
+      if (rawLegacy) {
+        const parsedLegacy = JSON.parse(rawLegacy);
+        if (Array.isArray(parsedLegacy)) {
+          const cleaned = parsedLegacy.filter((x: any) => x && typeof x.name === 'string' && typeof x.attended === 'number');
+          if (cleaned.length !== parsedLegacy.length) {
+            localStorage.setItem('savantix_attendance_data_v1', JSON.stringify(cleaned));
+          }
+        }
+      }
+    } catch {}
+
+    if ((activeUser || activeGuest) && Array.isArray(data.attendance_records) && data.attendance_records.length > 0) {
       try {
-        const existing = JSON.parse(localStorage.getItem('savantix_attendance_data_v1') || '[]');
-        const map = new Map<string, any>();
-        if (Array.isArray(existing)) for (const x of existing) map.set(x.id || `${x.date}_${x.subject}`, x);
-        for (const rec of data.attendance_records) map.set(rec.id || `${rec.date}_${rec.subject}`, rec);
-        const merged = Array.from(map.values());
-        localStorage.setItem('savantix_attendance_data_v1', JSON.stringify(merged));
-        window.dispatchEvent(new CustomEvent('savantix:attendance-updated', { detail: merged }));
+        const userIdentifier = activeGuest ? 'guest' : (activeUser?.email || 'anonymous');
+        const inst = loadInstitutionalState(userIdentifier);
+        const deletedSet = new Set<string>(inst.deletedAbsenceDates || []);
+        const absMap = new Map<string, any>();
+        for (const a of inst.absences || []) {
+          if (a?.date) absMap.set(a.date, a);
+        }
+        const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        let changed = false;
+        let addedCount = 0;
+
+        for (const rec of data.attendance_records) {
+          const dateStr = String(rec?.date || '').slice(0, 10);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) continue;
+          if (rec.status === 'absent' && !absMap.has(dateStr) && !deletedSet.has(dateStr)) {
+            const dObj = new Date(`${dateStr}T00:00:00`);
+            const dow = isNaN(dObj.getTime()) ? 'Weekday' : dayNames[dObj.getDay()];
+            absMap.set(dateStr, {
+              id: `mcp_${rec.id || dateStr}`,
+              date: dateStr,
+              dayOfWeek: dow,
+              reason: rec.note || 'Logged via Cross-AI MCP',
+              category: 'self_study',
+              isPracticalDay: dow === 'Thursday' || dow === 'Friday',
+              notes: `Synced from Savantix MCP (${rec.subject || 'School Day'})`,
+            });
+            changed = true;
+            addedCount++;
+          }
+        }
+
+        if (changed) {
+          const nextAbsences = Array.from(absMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+          const prevHeld = Number(inst.profile?.workingDaysHeld) || 0;
+          const nextHeld = Math.max(prevHeld + addedCount, nextAbsences.length);
+          const nextState = {
+            ...inst,
+            absences: nextAbsences,
+            profile: {
+              ...inst.profile,
+              workingDaysHeld: nextHeld,
+              absentDays: nextAbsences.length,
+              presentDays: Math.max(0, nextHeld - nextAbsences.length),
+              totalWorkingDays: Math.max(Number(inst.profile?.totalWorkingDays) || 140, nextHeld),
+            },
+          };
+          saveInstitutionalState(nextState, userIdentifier);
+          window.dispatchEvent(new CustomEvent('savantix:attendance-updated', { detail: nextState }));
+        }
       } catch {}
     }
 
@@ -495,6 +577,12 @@ export function useMcpWorkspaceSync() {
   useEffect(() => {
     applyMcpAppearanceToDom(workspace?.appearance);
   }, [workspace?.appearance]);
+
+  useEffect(() => {
+    if (user?.uid || isGuest) {
+      syncFromEdge();
+    }
+  }, [user?.uid, isGuest, syncFromEdge]);
 
   useEffect(() => {
     syncFromEdge();

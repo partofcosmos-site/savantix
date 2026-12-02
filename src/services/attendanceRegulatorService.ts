@@ -146,9 +146,22 @@ export function computeLiveMetrics(state: InstitutionalAttendanceState): Attenda
   const tSession = Math.max(tHeld, profile.totalWorkingDays ?? 139);
   const rDays = Math.max(0, tSession - tHeld);
 
-  const effectiveDays = present + odDays;
+  // Prevent double-counting On-Duty (OD) days when presentDays was derived as (workingDaysHeld - absences.length)
+  // and the OD dates were not also logged in state.absences.
+  const approvedOdWindows = Array.isArray(state.onDuty)
+    ? state.onDuty.filter(od => od && od.status === 'APPROVED_ON_DUTY' && od.startDate && od.endDate)
+    : [];
+  const odDatesAlreadyInAbsences = Array.isArray(state.absences)
+    ? state.absences.filter(a => a?.date && approvedOdWindows.some(od => a.date >= od.startDate && a.date <= od.endDate)).length
+    : 0;
+  const odNotInAbsences = Math.max(0, odDays - odDatesAlreadyInAbsences);
+  const physicalPresent = (present + absent >= tHeld && odNotInAbsences > 0)
+    ? Math.max(0, present - odNotInAbsences)
+    : present;
+
+  const effectiveDays = Math.min(tHeld, physicalPresent + odDays);
   const effectivePct = Number(((effectiveDays / tHeld) * 100).toFixed(2));
-  const rawPct = Number(((present / tHeld) * 100).toFixed(2));
+  const rawPct = Number(((physicalPresent / tHeld) * 100).toFixed(2));
 
   // Required days for target thresholds
   const targetDays75 = Math.ceil(0.75 * tSession);
@@ -164,7 +177,7 @@ export function computeLiveMetrics(state: InstitutionalAttendanceState): Attenda
 
   // Consecutive compulsory recovery math:
   // C_rec = max(0, ceil((0.75 * T_held - AttendedEffective) / 0.25))
-  const rawDeficit = 0.75 * tHeld - present;
+  const rawDeficit = 0.75 * tHeld - physicalPresent;
   const consecutiveRecoveryRaw = rawDeficit > 0 ? Math.ceil(rawDeficit / 0.25) : 0;
 
   const effDeficit = 0.75 * tHeld - effectiveDays;
@@ -179,7 +192,7 @@ export function computeLiveMetrics(state: InstitutionalAttendanceState): Attenda
 
   return {
     workingDaysHeld: tHeld,
-    presentDays: present,
+    presentDays: physicalPresent,
     onDutyDays: odDays,
     absentDays: absent,
     totalSessionDays: tSession,
