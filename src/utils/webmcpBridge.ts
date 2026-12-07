@@ -1,5 +1,6 @@
-// W3C / Chrome WebMCP (navigator.modelContext) Bridge for Savantix
-// Exposes structured, user-authorized study tools directly to browser-side AI agents with zero server LLM API cost.
+// W3C WebMCP (document.modelContext) Bridge for Savantix (Chrome 152+ compliant)
+// Prefers document.modelContext, uses AbortController signal (no deprecated unregisterTool / provideContext),
+// exposes explicit readOnlyHint/destructiveHint annotations, and guards idempotency via __savantixWebMCPController.
 
 const TOKEN_STORAGE_KEY = 'savantix_private_mcp_token_v1';
 
@@ -39,17 +40,26 @@ async function callSavantixMcpTool(name: string, args: Record<string, unknown> =
   }
 }
 
-export interface WebMCPStatus {
-  nativeSupported: boolean;
-  registeredTools: string[];
+export interface WebMCPToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: {
+    readOnlyHint: boolean;
+    destructiveHint: boolean;
+  };
+  execute: (args: Record<string, unknown>) => Promise<unknown>;
 }
 
-export function registerSavantixWebMCP(): WebMCPStatus {
-  if (typeof window === 'undefined') {
-    return { nativeSupported: false, registeredTools: [] };
-  }
+export interface WebMCPStatus {
+  nativeSupported: boolean;
+  surface: 'document.modelContext' | 'navigator.modelContext' | 'fallback';
+  registeredTools: string[];
+  alreadyRegistered?: boolean;
+}
 
-  const tools = [
+function buildSavantixWebMCPTools(): WebMCPToolDefinition[] {
+  return [
     {
       name: 'savantix_log_study_session',
       description: 'Log a study session (subject, topic, duration, summary, weak spots) into the user\'s private Savantix study telemetry.',
@@ -66,6 +76,7 @@ export function registerSavantixWebMCP(): WebMCPStatus {
         },
         required: ['source_ai', 'subject', 'topic', 'summary'],
       },
+      annotations: { readOnlyHint: false, destructiveHint: false },
       execute: (args: Record<string, unknown>) => callSavantixMcpTool('savantix_log_study_session', args),
     },
     {
@@ -75,36 +86,138 @@ export function registerSavantixWebMCP(): WebMCPStatus {
         type: 'object',
         properties: { limit: { type: 'number' } },
       },
+      annotations: { readOnlyHint: true, destructiveHint: false },
       execute: (args: Record<string, unknown>) => callSavantixMcpTool('savantix_get_study_summary', args),
     },
     {
       name: 'savantix_get_weak_spots',
       description: 'List unresolved weak concepts logged across all connected AIs.',
       inputSchema: { type: 'object', properties: {} },
+      annotations: { readOnlyHint: true, destructiveHint: false },
       execute: () => callSavantixMcpTool('savantix_get_weak_spots', {}),
     },
+    {
+      name: 'savantix_get_due_reviews',
+      description: 'Return all study topics and flashcards whose spaced-repetition review is due today or overdue.',
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { readOnlyHint: true, destructiveHint: false },
+      execute: () => callSavantixMcpTool('savantix_get_due_reviews', {}),
+    },
+    {
+      name: 'savantix_create_flashcard_deck',
+      description: 'Create or append to a spaced-repetition flashcard deck in Savantix with Solid/Shaky/Blank grading.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          subject: { type: 'string' },
+          cards: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                front: { type: 'string' },
+                back: { type: 'string' },
+                hint: { type: 'string' },
+                formula: { type: 'string' },
+              },
+              required: ['front', 'back'],
+            },
+          },
+        },
+        required: ['title', 'subject', 'cards'],
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false },
+      execute: (args: Record<string, unknown>) => callSavantixMcpTool('savantix_create_flashcard_deck', args),
+    },
   ];
+}
 
-  const nav = navigator as any;
-  const nativeSupported = Boolean(nav && nav.modelContext && typeof nav.modelContext.registerTool === 'function');
+function resolveModelContext(): {
+  context: { registerTool: (tool: Record<string, unknown>, options?: { signal?: AbortSignal }) => void } | null;
+  surface: WebMCPStatus['surface'];
+} {
+  const doc = typeof document !== 'undefined' ? (document as any) : null;
+  if (doc?.modelContext && typeof doc.modelContext.registerTool === 'function') {
+    return { context: doc.modelContext, surface: 'document.modelContext' };
+  }
+  const nav = typeof navigator !== 'undefined' ? (navigator as any) : null;
+  if (nav?.modelContext && typeof nav.modelContext.registerTool === 'function') {
+    return { context: nav.modelContext, surface: 'navigator.modelContext' };
+  }
+  return { context: null, surface: 'fallback' };
+}
+
+export function unregisterSavantixWebMCP(): void {
+  if (typeof window === 'undefined') return;
+  const win = window as any;
+  if (win.__savantixWebMCPController && typeof win.__savantixWebMCPController.abort === 'function') {
+    try {
+      win.__savantixWebMCPController.abort();
+    } catch {
+      // ignore abort errors
+    }
+  }
+  delete win.__savantixWebMCPController;
+}
+
+export function registerSavantixWebMCP(): WebMCPStatus {
+  if (typeof window === 'undefined') {
+    return { nativeSupported: false, surface: 'fallback', registeredTools: [] };
+  }
+
+  const win = window as any;
+  const tools = buildSavantixWebMCPTools();
+  const { context: modelContext, surface } = resolveModelContext();
+  const nativeSupported = Boolean(modelContext);
+
+  // Idempotency guard: if already registered with an active AbortController, return without double-registering
+  const existingController: AbortController | undefined = win.__savantixWebMCPController;
+  if (existingController && !existingController.signal.aborted && win.__savantixWebMCP) {
+    return {
+      nativeSupported,
+      surface,
+      registeredTools: tools.map((t) => t.name),
+      alreadyRegistered: true,
+    };
+  }
+
+  const controller = new AbortController();
+  win.__savantixWebMCPController = controller;
+
   const registeredTools: string[] = [];
-
-  if (nativeSupported) {
+  if (modelContext) {
     for (const tool of tools) {
       try {
-        nav.modelContext.registerTool(tool);
+        modelContext.registerTool(
+          {
+            name: tool.name,
+            description: tool.description,
+            inputSchema: tool.inputSchema,
+            annotations: tool.annotations,
+            execute: tool.execute,
+          },
+          { signal: controller.signal }
+        );
         registeredTools.push(tool.name);
       } catch {
-        // Already registered or browser flag restricted
+        // Browser flag restricted or duplicate tool registration
       }
     }
   }
 
   // Always expose structured fallback registry for extensions & DevTools inspection
-  (window as any).__savantixWebMCP = {
+  win.__savantixWebMCP = {
     protocol: 'W3C-WebMCP-2026',
     nativeSupported,
-    tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
+    surface,
+    tools: tools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+      annotations: t.annotations,
+    })),
+    unregister: unregisterSavantixWebMCP,
     invoke: (name: string, args: Record<string, unknown> = {}) => {
       const found = tools.find((t) => t.name === name);
       if (!found) throw new Error(`Unknown WebMCP tool: ${name}`);
@@ -112,5 +225,10 @@ export function registerSavantixWebMCP(): WebMCPStatus {
     },
   };
 
-  return { nativeSupported, registeredTools: tools.map((t) => t.name) };
+  return {
+    nativeSupported,
+    surface,
+    registeredTools: nativeSupported ? registeredTools : tools.map((t) => t.name),
+    alreadyRegistered: false,
+  };
 }

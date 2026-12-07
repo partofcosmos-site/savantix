@@ -1,4 +1,6 @@
 import { AIVaultService } from './aiVaultService';
+import { ChromeBuiltInAIService } from './chromeBuiltInAIService';
+import { OpenRouterPkceService } from './openRouterPkceService';
 import { normalizeSpokenLogText } from '../utils/microLogParser';
 import { 
   AIProviderConfig, 
@@ -124,7 +126,11 @@ export class UniversalAIService {
     timeoutMs = 25000,
     temperature = 0.2
   ): Promise<string> {
-    const apiKey = (baseConfig.apiKey || '').trim();
+    if (baseConfig.providerType === 'chrome-builtin') {
+      return await ChromeBuiltInAIService.prompt(prompt, systemPrompt);
+    }
+
+    const apiKey = (baseConfig.apiKey || (baseConfig.providerType === 'openrouter' ? OpenRouterPkceService.getEphemeralKey() : '') || '').trim();
     const baseUrl = (baseConfig.baseUrl || 'https://openrouter.ai/api/v1').trim().replace(/\/$/, '');
 
     if (baseConfig.providerType === 'google') {
@@ -455,7 +461,24 @@ export class UniversalAIService {
     useParallelConsensus = true
   ): Promise<T> {
     const config = activeProvider || AIVaultService.getActiveProvider();
-    const initialApiKey = (config.apiKey || '').trim();
+    const ephemeralOrKey = config.providerType === 'openrouter' ? OpenRouterPkceService.getEphemeralKey() : '';
+    const effectiveConfig = !config.apiKey && ephemeralOrKey ? { ...config, apiKey: ephemeralOrKey } : config;
+    const initialApiKey = (effectiveConfig.apiKey || '').trim();
+
+    // Tier 0 zero-cost on-device Chrome Built-in AI (explicit selection or progressive enhancement when no BYOK key)
+    if (effectiveConfig.providerType === 'chrome-builtin' || !initialApiKey) {
+      try {
+        if (await ChromeBuiltInAIService.isAvailableNow()) {
+          const nanoText = await ChromeBuiltInAIService.prompt(
+            prompt,
+            `Return ONLY valid JSON matching: ${schemaDescription}`
+          );
+          return extractJsonFromText<T>(nanoText);
+        }
+      } catch {
+        // Seamlessly fall back to BYOK or Workers AI /api/ai-chat
+      }
+    }
 
     // Fast path: if no BYOK API key is configured, route directly to native Cloudflare Workers AI (/api/ai-chat -> Llama 3.3 70B)
     // Avoids firing guaranteed-401 requests to OpenRouter/Gemini when no key is set.
@@ -634,7 +657,25 @@ export class UniversalAIService {
 
     const defaultSystem = systemInstruction || `You are Savantix, an elite AI study optimization and STEM problem-solving mentor for serious competitive exam aspirants (JEE Advanced, Olympiads, Putnam, College STEM). You are analytical, concise, and structured. Use KaTeX formulas ($...$ or $$...$$) where appropriate.`;
 
-    for (const config of candidateProviders) {
+    const hasImages = Boolean(images && images.length > 0);
+    // Tier 0: Chrome Built-in AI on-device progressive enhancement when explicitly selected
+    if (!hasImages && primaryConfig.providerType === 'chrome-builtin') {
+      try {
+        if (await ChromeBuiltInAIService.isAvailableNow()) {
+          const historyText = history.slice(-6).map(h => `${h.role}: ${h.content}`).join('\n');
+          const combinedPrompt = historyText ? `${historyText}\nuser: ${userMessage}` : userMessage;
+          const nanoReply = await ChromeBuiltInAIService.prompt(combinedPrompt, defaultSystem);
+          if (nanoReply) return nanoReply;
+        }
+      } catch (nanoErr) {
+        console.warn('Chrome Built-in AI prompt failed, falling back:', nanoErr);
+      }
+    }
+
+    for (const rawConfig of candidateProviders) {
+      if (rawConfig.providerType === 'chrome-builtin') continue;
+      const ephemeralKey = rawConfig.providerType === 'openrouter' ? OpenRouterPkceService.getEphemeralKey() : '';
+      const config = !rawConfig.apiKey && ephemeralKey ? { ...rawConfig, apiKey: ephemeralKey } : rawConfig;
       const apiKey = (config.apiKey || '').trim();
       const baseUrl = (config.baseUrl || '').trim().replace(/\/$/, '');
       if (!apiKey) continue;
@@ -847,8 +888,41 @@ export class UniversalAIService {
       }
     }
 
+    // Tier 0 progressive enhancement when no BYOK provider succeeded (zero-cost on-device Gemini Nano)
+    if (!hasImages) {
+      try {
+        if (await ChromeBuiltInAIService.isAvailableNow()) {
+          const nanoReply = await ChromeBuiltInAIService.prompt(userMessage, defaultSystem);
+          if (nanoReply) return nanoReply;
+        }
+      } catch {
+        // Fall through to Cloudflare Workers AI / offline advisor
+      }
+    }
+
+    // Built-in Cloudflare Workers AI (/api/ai-chat) fallback before offline advisor
+    if (!hasImages && typeof window !== 'undefined' && typeof fetch === 'function') {
+      try {
+        const cfRes = await fetch('/api/ai-chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemPrompt: defaultSystem,
+            prompt: userMessage,
+            history: history.slice(-6),
+          }),
+        });
+        if (cfRes.ok) {
+          const cfData = await cfRes.json();
+          if (cfData?.text && String(cfData.text).trim()) return String(cfData.text).trim();
+        }
+      } catch {
+        // Fall through to offline advisor
+      }
+    }
+
     // High-yield fallback STEM Study Mentor engine (Zero-failure)
-    return this.generateOfflineAdvisorResponse(userMessage, Boolean(images && images.length > 0));
+    return this.generateOfflineAdvisorResponse(userMessage, hasImages);
   }
 
   public static generateOfflineAdvisorResponse(prompt: string, hasImages = false): string {

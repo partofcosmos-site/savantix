@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useAppContext } from '../context/AppContext';
-import { Save, User as UserIcon, Cpu, Trash2, CheckCircle, AlertCircle, RefreshCw, Zap, ShieldCheck, Sparkles, Clipboard, DownloadCloud, Code, Youtube } from 'lucide-react';
+import { Save, User as UserIcon, Cpu, Trash2, CheckCircle, AlertCircle, RefreshCw, Zap, ShieldCheck, Sparkles, Clipboard, DownloadCloud, Code, Youtube, ChevronDown, ChevronUp, KeyRound, Lock, ExternalLink } from 'lucide-react';
 import { AIProviderConfig, ProviderType, PROVIDER_TEMPLATES, AIModelPreset } from '../services/aiProviderTypes';
 import { AIVaultService } from '../services/aiVaultService';
 import { YouTubeAudioService } from '../services/youtubeAudioService';
 import { CloudSyncService } from '../services/cloudSyncService';
+import { ChromeBuiltInAIService, BuiltInAIStatus } from '../services/chromeBuiltInAIService';
+import { OpenRouterPkceService, OpenRouterKeyStorageMode } from '../services/openRouterPkceService';
 
 export const Settings = () => {
   const { user, profile, updateProfile, syncStatus, forceSyncNow } = useAppContext();
@@ -44,8 +46,83 @@ export const Settings = () => {
   }, []);
   const [snippetMessage, setSnippetMessage] = useState<string | null>(null);
 
+  // Zero-Cost AI Tier Strip State (Chrome Built-in AI + OpenRouter PKCE + AI Studio Credits Guide)
+  const [builtInStatus, setBuiltInStatus] = useState<BuiltInAIStatus | null>(null);
+  const [isCheckingBuiltIn, setIsCheckingBuiltIn] = useState(false);
+  const [builtInMessage, setBuiltInMessage] = useState<string | null>(null);
+  const [pkceStorageMode, setPkceStorageMode] = useState<OpenRouterKeyStorageMode>('session');
+  const [pkceStatus, setPkceStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [hasEphemeralOrKey, setHasEphemeralOrKey] = useState<boolean>(() => Boolean(OpenRouterPkceService.getEphemeralKey()));
+  const [showAiStudioGuide, setShowAiStudioGuide] = useState(false);
+
+  const refreshBuiltInStatus = async () => {
+    setIsCheckingBuiltIn(true);
+    try {
+      const st = await ChromeBuiltInAIService.getStatus();
+      setBuiltInStatus(st);
+    } finally {
+      setIsCheckingBuiltIn(false);
+    }
+  };
+
+  const handleEnableBuiltInAI = async () => {
+    setBuiltInMessage(null);
+    try {
+      await ChromeBuiltInAIService.prompt('Reply with OK.', undefined, { allowDownloadOnGesture: true });
+      await refreshBuiltInStatus();
+      setBuiltInMessage('On-device Gemini Nano is active and ready (Tier 0, $0 cost).');
+    } catch (err: any) {
+      setBuiltInMessage(err?.message || 'Unable to initialize Chrome Built-in AI.');
+    }
+  };
+
+  const handleConnectOpenRouterPkce = async () => {
+    setPkceStatus({ type: 'info', text: 'Redirecting to OpenRouter PKCE authorization...' });
+    try {
+      const callbackUrl = `${window.location.origin}${window.location.pathname}`;
+      const { authUrl } = await OpenRouterPkceService.preparePkceRedirect(callbackUrl);
+      window.location.assign(authUrl);
+    } catch (err: any) {
+      setPkceStatus({ type: 'error', text: err?.message || 'Failed to start OpenRouter PKCE flow.' });
+    }
+  };
+
+  const handleClearEphemeralOrKey = () => {
+    OpenRouterPkceService.clearEphemeralKey();
+    setHasEphemeralOrKey(false);
+    setPkceStatus({ type: 'info', text: 'Cleared session-scoped OpenRouter PKCE key.' });
+  };
+
   useEffect(() => {
     setProviders(AIVaultService.getProviders());
+    refreshBuiltInStatus();
+
+    // Handle OpenRouter PKCE callback (?code=...) and clean URL via history.replaceState
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      const pkceCode = url.searchParams.get('code');
+      if (pkceCode) {
+        url.searchParams.delete('code');
+        const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState({}, document.title, cleanUrl);
+
+        OpenRouterPkceService.exchangeCodeForKey(pkceCode)
+          .then(({ key }) => {
+            OpenRouterPkceService.setEphemeralKey(key, pkceStorageMode);
+            setHasEphemeralOrKey(true);
+            setPkceStatus({
+              type: 'success',
+              text: `Connected OpenRouter via PKCE (${pkceStorageMode === 'session' ? 'session-scoped' : 'in-memory'} key active).`,
+            });
+          })
+          .catch((err: any) => {
+            setPkceStatus({
+              type: 'error',
+              text: err?.message || 'OpenRouter PKCE key exchange failed.',
+            });
+          });
+      }
+    }
   }, []);
 
   const handleTest = async (config: AIProviderConfig) => {

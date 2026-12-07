@@ -1,4 +1,5 @@
 export type ProviderType = 
+  | 'chrome-builtin'
   | 'custom'
   | 'openrouter'
   | 'google'
@@ -210,6 +211,22 @@ export const OPENROUTER_FREE_MODELS: AIModelPreset[] = [
 ];
 
 export const PROVIDER_TEMPLATES: Record<ProviderType, ProviderTemplate> = {
+  'chrome-builtin': {
+    type: 'chrome-builtin',
+    label: 'Chrome Built-in AI (On-Device)',
+    defaultBaseUrl: 'chrome://on-device-ai',
+    requiresKey: false,
+    defaultModels: [
+      {
+        id: 'gemini-nano',
+        name: 'Gemini Nano (On-Device Zero-Cost)',
+        contextWindow: 16384,
+        isFree: true,
+        specialization: 'speed',
+        description: 'Zero-cost private on-device inference via Chrome Built-in AI (self.LanguageModel).'
+      }
+    ]
+  },
   custom: {
     type: 'custom',
     label: 'Custom Any Endpoint',

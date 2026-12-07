@@ -23,6 +23,7 @@ import { runDynamicInsightRegenerationTests } from './dynamicInsightRegeneration
 import { runCloudSyncRealtimeTests } from './cloudSyncRealtime.test';
 import { runAiGatewayFastRosterTests } from './aiGatewayFastRoster.test';
 import { runCosmosBrandingAnonymityTests } from './cosmosBrandingAnonymity.test';
+import { runCrossAiBlueprint2026Tests } from './crossAiBlueprint2026.test';
 
 async function runAllSuites() {
   console.log('╔═════════════════════════════════════════════════════════════╗');
@@ -104,11 +105,19 @@ async function runAllSuites() {
     failures++;
   }
 
+  // 10. Cross-AI Blueprint 2026 (OAuth 2.1, SEP-1865, WebMCP, Zero-Cost AI)
+  try {
+    await runCrossAiBlueprint2026Tests();
+  } catch (err: any) {
+    console.error('Suite 10 (Cross-AI Blueprint 2026) failed:', err.message);
+    failures++;
+  }
+
   const elapsed = Date.now() - start;
 
   console.log('===============================================================');
   if (failures === 0) {
-    console.log(`✅ ALL 9 TEST SUITES (62/62 TESTS) PASSED CLEANLY IN ${elapsed}ms! (0 failures)`);
+    console.log(`✅ ALL 10 TEST SUITES (69/69 TESTS) PASSED CLEANLY IN ${elapsed}ms! (0 failures)`);
     process.exit(0);
   } else {
     console.error(`❌ ${failures} TEST SUITE(S) FAILED`);

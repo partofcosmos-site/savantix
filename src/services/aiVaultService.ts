@@ -26,6 +26,7 @@
  */
 
 import { AIProviderConfig, ProviderType, PROVIDER_TEMPLATES, AIModelPreset } from './aiProviderTypes';
+import { ChromeBuiltInAIService } from './chromeBuiltInAIService';
 
 /** Local storage key under which provider profiles are securely persisted in the browser. */
 const STORAGE_KEY = 'aegis_ai_providers_vault_v1';
@@ -280,7 +281,14 @@ export class AIVaultService {
     const baseUrl = (config.baseUrl || '').trim().replace(/\/$/, '');
 
     try {
-      if (config.providerType === 'google') {
+      if (config.providerType === 'chrome-builtin') {
+        const availability = await ChromeBuiltInAIService.getLanguageModelAvailability();
+        const latencyMs = Math.round(performance.now() - start);
+        if (availability === 'available') {
+          return { success: true, latencyMs, message: `On-device Gemini Nano ready (${latencyMs}ms)` };
+        }
+        return { success: false, latencyMs, message: `Chrome Built-in AI status: ${availability}` };
+      } else if (config.providerType === 'google') {
         const url = `${baseUrl}/models/${config.selectedModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const res = await fetch(url, {
           method: 'POST',

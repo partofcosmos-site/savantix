@@ -230,6 +230,7 @@ const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
   'Content-Type': 'application/json; charset=utf-8',
 };
 
@@ -358,15 +359,17 @@ function sanitizeAppearancePatch(existing: WorkspaceAppearance | undefined, raw:
   return next;
 }
 
-const MCP_TOOLS = [
+export const MCP_TOOLS = [
   {
     name: 'savantix_get_sitemap_and_features',
+    annotations: { readOnlyHint: true, destructiveHint: false },
     description:
       'Discover the complete Savantix website sitemap, every route (/ through /feedback), every hidden/deep-link feature (/?action=microlog, /?action=aigateway, DeepWorkFortress, AIWorkspaceCustomizer, TriageMode, DistractionFreeYouTubePlayer, ExamCountdown), keyboard shortcuts, ecosystem links, and live counts of the user\'s data across all modules.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'savantix_trigger_action',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description:
       'Remote-control the user\'s open Savantix browser tab live: navigate to any route/tab, open hidden modals (microlog, aigateway, customizer), toggle dark/light theme, or force cloud sync.',
     inputSchema: {
@@ -380,6 +383,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_customize_ui',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description:
       'Customize the user\'s personal live version of the Savantix website — theme mode, surface preset (paper, sepia, sage, obsidian, slate, nord, default), accent hex color, typography (sans/serif/mono), density, border radius, custom workspace brand name & logo icon, sidebar tab labels/icons/visibility, and custom sidebar links. Includes 15-rev immutable 1-click rollback.',
     inputSchema: {
@@ -413,6 +417,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_manage_journal',
+    annotations: { readOnlyHint: false, destructiveHint: true },
     description: 'Full control over Savantix Reflection Journal (/journal): add daily entries (title, date, mood 1-5, wins, struggles, content), list, or delete.',
     inputSchema: {
       type: 'object',
@@ -432,6 +437,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_manage_goals_and_exams',
+    annotations: { readOnlyHint: false, destructiveHint: true },
     description: 'Full control over Savantix Goals (/goals) AND Dashboard/Analytics Exam Countdowns (ExamCountdown): add/complete/delete goals, or add/update/delete exam countdown targets.',
     inputSchema: {
       type: 'object',
@@ -452,6 +458,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_manage_attendance_and_planner',
+    annotations: { readOnlyHint: false, destructiveHint: true },
     description: 'Full control over Savantix Attendance Tracker (/attendance) and Study Planner (/planner): mark attendance (present/absent/holiday), list attendance, or add/complete/delete planner study blocks.',
     inputSchema: {
       type: 'object',
@@ -472,6 +479,8 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_create_flashcard_deck',
+    annotations: { readOnlyHint: false, destructiveHint: false },
+    _meta: { ui: { resourceUri: 'ui://savantix/flashcards' } },
     description: 'Create or append to a spaced-repetition flashcard deck in Savantix with interactive flip, Solid/Shaky/Blank grading, and Anki CSV export.',
     inputSchema: {
       type: 'object',
@@ -499,6 +508,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_grade_flashcard',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description: 'Grade a flashcard using Dunlosky 3-state retrieval recall ("solid", "shaky", or "blank").',
     inputSchema: {
       type: 'object',
@@ -512,6 +522,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_save_study_material',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description: 'Publish a formula sheet, derivation, concept note, cheat sheet, or problem set directly to the Savantix Study Vault.',
     inputSchema: {
       type: 'object',
@@ -528,6 +539,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_manage_tasks',
+    annotations: { readOnlyHint: false, destructiveHint: true },
     description: 'Add, complete, uncomplete, delete, or list Savantix study tasks & spaced retrieval blocks.',
     inputSchema: {
       type: 'object',
@@ -547,6 +559,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_manage_workspace',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description: 'Update workspace settings (exam_target, exam_date, school_days_per_week, focus_banner, goals, appearance) with 15-rev rollback.',
     inputSchema: {
       type: 'object',
@@ -565,6 +578,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_log_study_session',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description: 'Log a high-precision study session that automatically updates Dashboard, StudyHeatmap, ElasticStreak, Analytics, and Cross-AI MCP.',
     inputSchema: {
       type: 'object',
@@ -592,21 +606,26 @@ const MCP_TOOLS = [
   },
   {
     name: 'savantix_get_study_summary',
+    annotations: { readOnlyHint: true, destructiveHint: false },
+    _meta: { ui: { resourceUri: 'ui://savantix/dashboard' } },
     description: 'Retrieve full live state across ALL Savantix modules (telemetry, decks, materials, tasks, journal, goals, exam countdowns, attendance, planner, workspace & appearance, due reviews, weak spots).',
     inputSchema: { type: 'object', properties: { limit: { type: 'number' } } },
   },
   {
     name: 'savantix_get_weak_spots',
+    annotations: { readOnlyHint: true, destructiveHint: false },
     description: 'List unresolved weak concepts and recent mistake patterns across all connected AIs.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'savantix_get_due_reviews',
+    annotations: { readOnlyHint: true, destructiveHint: false },
     description: 'Return all study topics and flashcards whose spaced-repetition review is due today or overdue.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'savantix_mark_mastered',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description: 'Mark a weak concept as mastered in the user\'s private Savantix study record.',
     inputSchema: {
       type: 'object',
@@ -615,6 +634,121 @@ const MCP_TOOLS = [
     },
   },
 ];
+
+
+export const MCP_UI_RESOURCES = [
+  {
+    uri: 'ui://savantix/dashboard',
+    name: 'Savantix Study Dashboard',
+    description: 'Zero-network interactive study telemetry, subject breakdown, and weak-spot summary card (SEP-1865 MCP App).',
+    mimeType: 'text/html;profile=mcp-app',
+  },
+  {
+    uri: 'ui://savantix/flashcards',
+    name: 'Savantix Flashcard Trainer',
+    description: 'Zero-network interactive 3-state (Solid/Shaky/Blank) flashcard flip widget (SEP-1865 MCP App).',
+    mimeType: 'text/html;profile=mcp-app',
+  },
+];
+
+function renderDashboardMcpAppHtml(): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Savantix Study Dashboard</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#09090b;color:#f4f4f5;font-family:system-ui,-apple-system,sans-serif;padding:16px}
+  .hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .tag{font:600 11px ui-monospace,monospace;text-transform:uppercase;color:#fb923c;background:rgba(234,88,12,.14);border:1px solid rgba(234,88,12,.35);padding:3px 8px;border-radius:999px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:14px}
+  .kpi{background:#18181b;border:1px solid #27272a;border-radius:10px;padding:12px}
+  .k{font-size:11px;color:#a1a1aa;text-transform:uppercase}.v{font-size:22px;font-weight:700;margin-top:4px;color:#e4e4e7}
+  .box{background:#18181b;border:1px solid #27272a;border-radius:10px;padding:12px;margin-bottom:10px}
+  .title{font-size:12px;font-weight:600;color:#d4d4d8;margin-bottom:8px}
+  ul{margin:0;padding-left:18px;font-size:13px;color:#a1a1aa;line-height:1.5}
+</style></head><body>
+  <div class="hdr"><strong>Savantix Telemetry</strong><span class="tag">SEP-1865 Zero-Network</span></div>
+  <div class="grid" id="kpis">
+    <div class="kpi"><div class="k">Sessions</div><div class="v" id="v-sessions">—</div></div>
+    <div class="kpi"><div class="k">Minutes</div><div class="v" id="v-minutes">—</div></div>
+    <div class="kpi"><div class="k">Accuracy</div><div class="v" id="v-acc">—</div></div>
+    <div class="kpi"><div class="k">Weak Spots</div><div class="v" id="v-weak">—</div></div>
+  </div>
+  <div class="box"><div class="title">Open Weak Spots</div><ul id="weak-list"><li>Waiting for tool result...</li></ul></div>
+  <script>
+    (function(){
+      function render(d){
+        if(!d||typeof d!=='object') return;
+        document.getElementById('v-sessions').textContent=String(d.total_sessions??0);
+        document.getElementById('v-minutes').textContent=String(d.total_minutes??0);
+        document.getElementById('v-acc').textContent=d.accuracy_pct!=null?(d.accuracy_pct+'%'):'N/A';
+        var ws=Array.isArray(d.open_weak_spots)?d.open_weak_spots:[];
+        document.getElementById('v-weak').textContent=String(ws.length);
+        var ul=document.getElementById('weak-list');
+        ul.textContent='';
+        if(!ws.length){var li=document.createElement('li');li.textContent='All logged concepts mastered.';ul.appendChild(li);return;}
+        ws.slice(0,8).forEach(function(w){var li=document.createElement('li');li.textContent=(w.subject||'General')+': '+(w.topic||'');ul.appendChild(li);});
+      }
+      window.addEventListener('message',function(ev){
+        var m=ev.data; if(!m||typeof m!=='object') return;
+        var p=m.params||m.result||m;
+        var txt=p&&p.content&&p.content[0]&&p.content[0].text;
+        try{render(txt?JSON.parse(txt):p);}catch(e){}
+      });
+    })();
+  </script>
+</body></html>`;
+}
+
+function renderFlashcardsMcpAppHtml(): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Savantix Flashcards</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#09090b;color:#f4f4f5;font-family:system-ui,-apple-system,sans-serif;padding:16px}
+  .hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .tag{font:600 11px ui-monospace,monospace;text-transform:uppercase;color:#818cf8;background:rgba(99,102,241,.16);border:1px solid rgba(99,102,241,.35);padding:3px 8px;border-radius:999px}
+  .card{background:#18181b;border:1px solid #27272a;border-radius:12px;padding:18px;min-height:130px;cursor:pointer}
+  .lbl{font-size:11px;text-transform:uppercase;color:#71717a;margin-bottom:6px}
+  .txt{font-size:15px;line-height:1.5;color:#fafafa}
+  .bar{display:flex;gap:8px;margin-top:12px}
+  button{flex:1;padding:8px 10px;border-radius:8px;border:1px solid #3f3f46;background:#27272a;color:#f4f4f5;font-weight:600;font-size:12px;cursor:pointer}
+  .solid{border-color:#15803d;color:#86efac}.shaky{border-color:#a16207;color:#fde047}.blank{border-color:#b91c1c;color:#fca5a5}
+</style></head><body>
+  <div class="hdr"><strong id="deck-title">Savantix Flashcard Deck</strong><span class="tag" id="counter">0 / 0</span></div>
+  <div class="card" id="card"><div class="lbl" id="side-lbl">Front (tap to flip)</div><div class="txt" id="card-text">Waiting for flashcard deck payload...</div></div>
+  <div class="bar">
+    <button class="blank" data-grade="blank">Blank</button>
+    <button class="shaky" data-grade="shaky">Shaky</button>
+    <button class="solid" data-grade="solid">Solid</button>
+  </div>
+  <script>
+    (function(){
+      var cards=[],idx=0,flipped=false;
+      function draw(){
+        var c=cards[idx];
+        document.getElementById('counter').textContent=cards.length?((idx+1)+' / '+cards.length):'0 / 0';
+        if(!c){return;}
+        document.getElementById('side-lbl').textContent=flipped?'Back (tap to flip)':'Front (tap to flip)';
+        document.getElementById('card-text').textContent=flipped?(c.back||''):(c.front||'');
+      }
+      document.getElementById('card').addEventListener('click',function(){if(!cards.length)return;flipped=!flipped;draw();});
+      document.querySelectorAll('button[data-grade]').forEach(function(b){
+        b.addEventListener('click',function(){if(!cards.length)return;idx=(idx+1)%cards.length;flipped=false;draw();});
+      });
+      window.addEventListener('message',function(ev){
+        var m=ev.data; if(!m||typeof m!=='object') return;
+        var p=m.params||m.result||m;
+        var txt=p&&p.content&&p.content[0]&&p.content[0].text;
+        try{
+          var d=txt?JSON.parse(txt):p;
+          if(d.title) document.getElementById('deck-title').textContent=d.title;
+          if(Array.isArray(d.cards)&&d.cards.length){cards=d.cards;idx=0;flipped=false;draw();}
+        }catch(e){}
+      });
+    })();
+  </script>
+</body></html>`;
+}
 
 async function sha256Hex(input: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
@@ -763,10 +897,10 @@ function jsonRpcOk(id: unknown, result: unknown) {
   return new Response(JSON.stringify({ jsonrpc: '2.0', id: id ?? null, result }), { status: 200, headers: CORS });
 }
 
-function jsonRpcErr(id: unknown, code: number, message: string, httpStatus = 200) {
+function jsonRpcErr(id: unknown, code: number, message: string, httpStatus = 200, extraHeaders?: Record<string, string>) {
   return new Response(JSON.stringify({ jsonrpc: '2.0', id: id ?? null, error: { code, message } }), {
     status: httpStatus,
-    headers: CORS,
+    headers: extraHeaders ? { ...CORS, ...extraHeaders } : CORS,
   });
 }
 
@@ -797,7 +931,15 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const url = new URL(request.url);
-  const action = url.searchParams.get('action') || 'health';
+  const rawAction = url.searchParams.get('action');
+  const accept = (request.headers.get('Accept') || '').toLowerCase();
+  if (!rawAction && accept.includes('text/event-stream')) {
+    return new Response(JSON.stringify({ ok: false, error: 'SSE streaming on GET is not supported; use Streamable HTTP POST.' }), {
+      status: 405,
+      headers: { ...CORS, Allow: 'POST, OPTIONS' },
+    });
+  }
+  const action = rawAction || 'health';
   const token = extractToken(request);
 
   if (action === 'account_token') {
@@ -882,17 +1024,38 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (method === 'initialize') {
     return jsonRpcOk(id, {
       protocolVersion: '2025-03-26',
-      capabilities: { tools: {} },
-      serverInfo: { name: 'Savantix Full-Site Omnipotent MCP', version: '4.0.0' },
+      capabilities: { tools: {}, resources: {} },
+      serverInfo: { name: 'Savantix Full-Site Omnipotent MCP', version: '4.1.0' },
     });
   }
   if (method === 'notifications/initialized' || method === 'ping') return jsonRpcOk(id, {});
   if (method === 'tools/list') return jsonRpcOk(id, { tools: MCP_TOOLS });
+  if (method === 'resources/list') return jsonRpcOk(id, { resources: MCP_UI_RESOURCES });
+  if (method === 'resources/read') {
+    const uri = String(params?.uri || '').trim();
+    if (uri === 'ui://savantix/dashboard') {
+      return jsonRpcOk(id, {
+        contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: renderDashboardMcpAppHtml() }],
+      });
+    }
+    if (uri === 'ui://savantix/flashcards') {
+      return jsonRpcOk(id, {
+        contents: [{ uri, mimeType: 'text/html;profile=mcp-app', text: renderFlashcardsMcpAppHtml() }],
+      });
+    }
+    return jsonRpcErr(id, -32602, `Unknown resource URI: ${uri}`);
+  }
   if (method !== 'tools/call') return jsonRpcErr(id, -32601, `Method not found: ${String(method)}`);
 
   const token = extractToken(request);
   if (!token || token.length < 16) {
-    return jsonRpcErr(id, -32001, 'Unauthorized: provide your private Savantix MCP token via Authorization: Bearer <token> or ?token=<token>.', 401);
+    return jsonRpcErr(
+      id,
+      -32001,
+      'Unauthorized: provide your private Savantix MCP token via Authorization: Bearer <token> or ?token=<token>.',
+      401,
+      { 'WWW-Authenticate': `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource", scope="mcp"` }
+    );
   }
 
   const kvKey = `mcp_study_${await sha256Hex(token)}`;
