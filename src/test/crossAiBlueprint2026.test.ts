@@ -304,7 +304,7 @@ export async function runCrossAiBlueprint2026Tests(): Promise<void> {
     const g = globalThis as any;
     const prevWindow = g.window;
     const prevDocument = g.document;
-    const prevNavigator = g.navigator;
+    const prevNavigatorDesc = Object.getOwnPropertyDescriptor(g, 'navigator');
 
     const registered: Array<{ tool: any; signal: AbortSignal | undefined }> = [];
     g.window = {};
@@ -315,13 +315,17 @@ export async function runCrossAiBlueprint2026Tests(): Promise<void> {
         },
       },
     };
-    g.navigator = {
-      modelContext: {
-        registerTool() {
-          throw new Error('Should prefer document.modelContext over navigator.modelContext');
+    Object.defineProperty(g, 'navigator', {
+      value: {
+        modelContext: {
+          registerTool() {
+            throw new Error('Should prefer document.modelContext over navigator.modelContext');
+          },
         },
       },
-    };
+      configurable: true,
+      writable: true,
+    });
 
     try {
       const first = registerSavantixWebMCP();
@@ -346,7 +350,11 @@ export async function runCrossAiBlueprint2026Tests(): Promise<void> {
     } finally {
       g.window = prevWindow;
       g.document = prevDocument;
-      g.navigator = prevNavigator;
+      if (prevNavigatorDesc) {
+        Object.defineProperty(g, 'navigator', prevNavigatorDesc);
+      } else {
+        delete g.navigator;
+      }
     }
 
     passed++;
@@ -357,7 +365,7 @@ export async function runCrossAiBlueprint2026Tests(): Promise<void> {
   {
     const g = globalThis as any;
     const prevSelf = g.self;
-    const prevNavigator = g.navigator;
+    const prevNavigatorDesc = Object.getOwnPropertyDescriptor(g, 'navigator');
 
     let capturedCreateOpts: any = null;
     let destroyed: boolean = false;
@@ -373,7 +381,11 @@ export async function runCrossAiBlueprint2026Tests(): Promise<void> {
           },
         },
       };
-      g.navigator = { userActivation: { isActive: false } };
+      Object.defineProperty(g, 'navigator', {
+        value: { userActivation: { isActive: false } },
+        configurable: true,
+        writable: true,
+      });
 
       let threwOnNoGesture = false;
       try {
@@ -406,7 +418,11 @@ export async function runCrossAiBlueprint2026Tests(): Promise<void> {
       assert(Boolean(destroyed), 'LanguageModel session must be destroyed after prompt');
     } finally {
       g.self = prevSelf;
-      g.navigator = prevNavigator;
+      if (prevNavigatorDesc) {
+        Object.defineProperty(g, 'navigator', prevNavigatorDesc);
+      } else {
+        delete g.navigator;
+      }
     }
 
     passed++;

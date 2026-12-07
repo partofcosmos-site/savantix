@@ -229,8 +229,8 @@ interface StudyStore {
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id',
-  'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Accept',
+  'Access-Control-Expose-Headers': 'WWW-Authenticate, Mcp-Session-Id, MCP-Protocol-Version',
   'Content-Type': 'application/json; charset=utf-8',
 };
 
@@ -911,6 +911,12 @@ export const onRequestDelete: PagesFunction<Env> = async ({ request, env }) => {
   const token = extractToken(request);
   const itemId = (url.searchParams.get('id') || '').trim();
   const kind = (url.searchParams.get('kind') || 'entry').trim();
+  if (!itemId && !url.searchParams.has('id')) {
+    return new Response(JSON.stringify({ ok: false, error: 'Session termination via DELETE is not supported; use Streamable HTTP POST.' }), {
+      status: 405,
+      headers: { ...CORS, Allow: 'POST, OPTIONS' },
+    });
+  }
   if (!token || token.length < 16 || !itemId) {
     return new Response(JSON.stringify({ ok: false, error: 'Valid token and id required.' }), { status: 400, headers: CORS });
   }
