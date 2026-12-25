@@ -130,14 +130,14 @@ export async function runAttendanceMathAiRegulatorTests(): Promise<void> {
     onDuty: [
       {
         id: 'od_fixture_1',
-        eventName: 'Academic Research Camp',
+        program: 'Academic Research Camp',
         institution: 'Host Research Institute',
         startDate: '2026-06-15',
         endDate: '2026-06-26',
         workingDays: 10,
         status: 'APPROVED_ON_DUTY',
         verificationRef: 'OD-FIXTURE-01',
-        notes: 'Approved academic on-duty credit fixture'
+        description: 'Approved academic on-duty credit fixture'
       }
     ],
     profile: {
@@ -213,14 +213,14 @@ export async function runAttendanceMathAiRegulatorTests(): Promise<void> {
     onDuty: [
       {
         id: 'od_fixture_1',
-        eventName: 'Academic Research Camp',
+        program: 'Academic Research Camp',
         institution: 'Host Research Institute',
         startDate: '2026-06-15',
         endDate: '2026-06-26',
         workingDays: 10,
         status: 'APPROVED_ON_DUTY',
         verificationRef: 'OD-FIXTURE-01',
-        notes: 'Approved academic on-duty credit fixture'
+        description: 'Approved academic on-duty credit fixture'
       }
     ],
       profile: {
