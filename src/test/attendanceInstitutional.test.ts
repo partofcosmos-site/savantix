@@ -107,7 +107,8 @@ export async function runAttendanceInstitutionalTests(): Promise<void> {
 
   test('Persistence & Hydration: saves and reloads institutional state without corruption', () => {
     localStorage.clear();
-    const initialState = loadInstitutionalState();
+    const testEmail = 'student@example.com';
+    const initialState = loadInstitutionalState(testEmail);
     assertEqual(initialState.profile.schoolName, 'Your Institution', 'Initial state load fallback');
 
     const modifiedState = {
@@ -119,12 +120,12 @@ export async function runAttendanceInstitutionalTests(): Promise<void> {
         workingDaysHeld: 73
       }
     };
-    saveInstitutionalState(modifiedState);
+    saveInstitutionalState(modifiedState, testEmail);
 
     assert(localStorage.getItem(INSTITUTIONAL_STORAGE_KEY) !== null, 'Institutional storage key set');
     assert(localStorage.getItem(LEGACY_SUBJECTS_STORAGE_KEY) !== null, 'Legacy subjects key maintained');
 
-    const rehydrated = loadInstitutionalState();
+    const rehydrated = loadInstitutionalState(testEmail);
     assertEqual(rehydrated.profile.presentDays, 49, 'Rehydrated present days');
     assertEqual(rehydrated.profile.workingDaysHeld, 73, 'Rehydrated working days held');
     assertEqual(rehydrated.holidays.length, 5, 'Holidays preserved');

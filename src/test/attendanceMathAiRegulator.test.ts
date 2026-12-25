@@ -270,7 +270,7 @@ export async function runAttendanceMathAiRegulatorTests(): Promise<void> {
     assert(prompt.includes('33 days'), 'Prompt includes 33 safe leaves for condonation');
 
     // Verify CBSE by-laws and strategic pathways
-    assert(prompt.includes('CBSE') || prompt.includes('Rule 13'), 'Prompt references CBSE Rule 13');
+    assert(prompt.includes('Secondary / Higher Secondary / University') || prompt.includes('Affiliation / Board'), 'Prompt references institutional board');
     assert(prompt.includes('60%') || prompt.includes('Rule 14') || prompt.includes('condonation'), 'Prompt references 60% condonation floor');
     assert(prompt.includes('On-Duty') || prompt.includes('IIT') || prompt.includes('Kharagpur') || prompt.includes('10'), 'Prompt references On-Duty credit');
     assert(prompt.length > 200, 'Prompt contains substantive regulatory analysis');

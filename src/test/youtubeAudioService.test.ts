@@ -56,6 +56,8 @@ if (typeof globalThis.window === 'undefined') {
     localStorage: globalThis.localStorage,
     location: { origin: 'http://localhost:3000' }
   };
+} else if (!(globalThis as any).window.localStorage) {
+  (globalThis as any).window.localStorage = globalThis.localStorage;
 }
 
 if (typeof globalThis.navigator === 'undefined') {
