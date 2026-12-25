@@ -4,7 +4,7 @@
  * 
  * Verifies:
  * 1. CloudSyncPayload schema includes `insights` and `institutional_attendance`.
- * 2. Deterministic canonical email hashing (`student@example.com` -> `deb_sync_scholar8686_gmail_com`).
+ * 2. Deterministic canonical email hashing (`student@example.com` -> `deb_sync_student_example_com`).
  * 3. Non-destructive union merge (`mergeAndPersist`) across all data partitions with zero data loss:
  *    - Study logs merged without duplicates or deletions.
  *    - Daily AI insights merged union by date/id signature.
@@ -102,14 +102,14 @@ export async function runCloudSyncRealtimeTests(): Promise<void> {
   test('Canonical UID Hashing: generates deterministic partition keys from emails', () => {
     assertEqual(
       CloudSyncService.getCanonicalUid('student@example.com'),
-      'deb_sync_scholar8686_gmail_com',
-      'scholar8686 canonical key'
+      'deb_sync_student_example_com',
+      'student@example.com canonical key'
     );
 
     assertEqual(
-      CloudSyncService.getCanonicalUid('student@example.com'),
-      'deb_sync_student_gmail_com',
-      'student canonical key'
+      CloudSyncService.getCanonicalUid('researcher@example.org'),
+      'deb_sync_researcher_example_org',
+      'researcher canonical key'
     );
 
     assertEqual(

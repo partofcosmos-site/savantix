@@ -127,6 +127,19 @@ export async function runAttendanceMathAiRegulatorTests(): Promise<void> {
 
   const SEPT2_FIXTURE_STATE: InstitutionalAttendanceState = {
     ...DEFAULT_INITIAL_STATE,
+    onDuty: [
+      {
+        id: 'od_fixture_1',
+        eventName: 'Academic Research Camp',
+        institution: 'Host Research Institute',
+        startDate: '2026-06-15',
+        endDate: '2026-06-26',
+        workingDays: 10,
+        status: 'APPROVED_ON_DUTY',
+        verificationRef: 'OD-FIXTURE-01',
+        notes: 'Approved academic on-duty credit fixture'
+      }
+    ],
     profile: {
       ...DEFAULT_INITIAL_STATE.profile,
       totalWorkingDays: 141,
@@ -197,11 +210,24 @@ export async function runAttendanceMathAiRegulatorTests(): Promise<void> {
   test('Consecutive Recovery: correctly computes positive recovery days when effective falls below 75%', () => {
     const deficitState: InstitutionalAttendanceState = {
       ...DEFAULT_INITIAL_STATE,
+    onDuty: [
+      {
+        id: 'od_fixture_1',
+        eventName: 'Academic Research Camp',
+        institution: 'Host Research Institute',
+        startDate: '2026-06-15',
+        endDate: '2026-06-26',
+        workingDays: 10,
+        status: 'APPROVED_ON_DUTY',
+        verificationRef: 'OD-FIXTURE-01',
+        notes: 'Approved academic on-duty credit fixture'
+      }
+    ],
       profile: {
         ...DEFAULT_INITIAL_STATE.profile,
         workingDaysHeld: 70,
         presentDays: 40, // 40 + 10 = 50 effective days
-        absentDays: 30
+        absentDays: 20
       }
     };
     // 0.75 * 70 = 52.5. Effective = 50. Deficit = 2.5.
@@ -237,7 +263,7 @@ export async function runAttendanceMathAiRegulatorTests(): Promise<void> {
     // Verify institutional identifiers
     assert(prompt.includes('Your Institution'), 'Prompt includes School Name');
     assert(prompt.includes(''), 'Prompt includes Affiliation Number');
-    assert(prompt.includes('Class XI — Science'), 'Prompt includes Academic Stream');
+    assert(prompt.includes('General Academic Track'), 'Prompt includes Academic Stream');
     assert(prompt.includes('68.92%'), 'Prompt includes live effective percentage');
     assert(prompt.includes('55.41%'), 'Prompt includes live raw percentage');
     assert(prompt.includes('12 days'), 'Prompt includes 12 safe leaves to Dec 31');

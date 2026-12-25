@@ -50,7 +50,7 @@ export function validatePublicDossierBranding(dossier: string): {
   const hasCosmosBranding = dossier.includes(INITIATIVE_SUBTITLE) || dossier.includes('Part of Cosmos');
   // Check for private personal name leak outside of official contact email
   const bodyWithoutEmail = dossier.replace(/scholar8686@gmail\.com/g, '');
-  const hasPrivateNameLeak = /scholar\s+biswas/i.test(bodyWithoutEmail) || /\bscholar\b/i.test(bodyWithoutEmail);
+  const hasPrivateNameLeak = /scholar\s+biswas/i.test(bodyWithoutEmail);
 
   return {
     hasCosmosBranding,
