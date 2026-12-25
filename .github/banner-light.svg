@@ -1,39 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 156" width="880" height="156" role="img" aria-label="savantix: Offline-first study tracker, attendance calculator, and focus timer.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 200" width="900" height="200" role="img" aria-label="Savantix">
   <defs>
+    <pattern id="g" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#e6e1d6" stroke-width="0.6"/>
+    </pattern>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      
+      @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
     </style>
   </defs>
-  <rect x="0.5" y="0.5" width="879" height="155" rx="12" fill="#faf9f6" stroke="#d6d3c8" stroke-width="1"/>
-  <!-- Right technical schematic bay -->
-  <rect x="656" y="14" width="210" height="128" rx="8" fill="#efede6" stroke="#e5e2d9" stroke-width="1"/>
-  <g transform="translate(761, 78)">
-    <rect x="-56" y="-28" width="14" height="14" rx="2" fill="#d6d3c8"/>
-        <rect x="-36" y="-28" width="14" height="14" rx="2" fill="#8a867c"/>
-        <rect x="-16" y="-28" width="14" height="14" rx="2" fill="#d6d3c8"/>
-        <rect x="4" y="-28" width="14" height="14" rx="2" fill="#292826" opacity="0.75"/>
-        <rect x="24" y="-28" width="14" height="14" rx="2" fill="#d6d3c8"/>
-        <rect x="44" y="-28" width="14" height="14" rx="2" fill="#8a867c"/>
-        <rect x="-56" y="-8" width="14" height="14" rx="2" fill="#8a867c"/>
-        <rect x="-36" y="-8" width="14" height="14" rx="2" fill="#292826" opacity="0.8"/>
-        <rect x="-16" y="-8" width="14" height="14" rx="2" fill="#ea580c"/>
-        <rect x="4" y="-8" width="14" height="14" rx="2" fill="#8a867c"/>
-        <rect x="24" y="-8" width="14" height="14" rx="2" fill="#292826" opacity="0.65"/>
-        <rect x="44" y="-8" width="14" height="14" rx="2" fill="#d6d3c8"/>
-        <rect x="-56" y="12" width="14" height="14" rx="2" fill="#d6d3c8"/>
-        <rect x="-36" y="12" width="14" height="14" rx="2" fill="#8a867c"/>
-        <rect x="-16" y="12" width="14" height="14" rx="2" fill="#292826" opacity="0.7"/>
-        <rect x="4" y="12" width="14" height="14" rx="2" fill="#ea580c" opacity="0.85"/>
-        <rect x="24" y="12" width="14" height="14" rx="2" fill="#d6d3c8"/>
-        <rect x="44" y="12" width="14" height="14" rx="2" fill="#292826" opacity="0.7"/>
-        <text x="0" y="48" text-anchor="middle" class="mono" font-size="10" fill="#5c5a54">SAVANTIX · KV</text>
-  </g>
-  <!-- Left editorial header -->
-  <circle cx="30" cy="34" r="3.5" fill="#ea580c"/>
-  <text x="42" y="38" class="mono" font-size="11.5" letter-spacing="1.1" fill="#5c5a54">CLOUDFLARE PAGES · TYPESCRIPT</text>
-  <text x="26" y="84" class="sans" font-size="34" font-weight="700" letter-spacing="-0.9" fill="#141413">savantix</text>
-  <text x="28" y="112" class="sans" font-size="14.5" fill="#5c5a54">Offline-first study tracker, attendance calculator, and focus timer.</text>
-  <line x1="26" y1="128" x2="632" y2="128" stroke="#d6d3c8" stroke-width="1"/>
-  <text x="26" y="144" class="mono" font-size="11" fill="#9c998f">partofcosmos-site/savantix  ·  Edge KV Sync · Zero-Account Local Demo</text>
+  <rect x="0.5" y="0.5" width="899" height="199" rx="3" fill="#f7f5ef" stroke="#d2ccbe"/>
+  <rect x="440" y="1" width="459" height="198" fill="url(#g)" opacity="0.85"/>
+  <line x1="440" y1="16" x2="440" y2="184" stroke="#d2ccbe" stroke-width="0.75"/>
+  <text x="32" y="36" fill="#d9480f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" letter-spacing="1.4">TYPESCRIPT · CLOUDFLARE PAGES</text>
+  <text x="30" y="88" fill="#151513" font-family="'Iowan Old Style', 'Palatino Linotype', 'EB Garamond', Georgia, serif" font-size="40" font-weight="600" letter-spacing="-0.4">Savantix</text>
+  <line x1="32" y1="101" x2="96" y2="101" stroke="#d9480f" stroke-width="2"/>
+  <text x="32" y="128" fill="#525049" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">Offline-first study tracker, attendance calculator,</text>
+  <text x="32" y="146" fill="#525049" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13">and focus timer with isolated Edge KV sync.</text>
+  <line x1="32" y1="166" x2="412" y2="166" stroke="#d2ccbe" stroke-width="0.75"/>
+  <text x="32" y="184" fill="#827e74" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">LIVE AT SAVANTIX.PAGES.DEV · ZERO LOCK-IN</text>
+  
+    <rect x="468" y="34" width="404" height="122" fill="#eeebe2" stroke="#d2ccbe" stroke-width="0.8"/>
+    <rect x="486" y="52" width="18" height="14" rx="1.5" fill="#d2ccbe" opacity="0.5"/><rect x="511" y="52" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="536" y="52" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="561" y="52" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="586" y="52" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="611" y="52" width="18" height="14" rx="1.5" fill="#d2ccbe" opacity="0.5"/><rect x="636" y="52" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="661" y="52" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="686" y="52" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="711" y="52" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="736" y="52" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="761" y="52" width="18" height="14" rx="1.5" fill="#d2ccbe" opacity="0.5"/><rect x="786" y="52" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="811" y="52" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="836" y="52" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="486" y="74" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="511" y="74" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="536" y="74" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="561" y="74" width="18" height="14" rx="1.5" fill="#d2ccbe" opacity="0.5"/><rect x="586" y="74" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="611" y="74" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="636" y="74" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="661" y="74" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="686" y="74" width="18" height="14" rx="1.5" fill="#d2ccbe" opacity="0.5"/><rect x="711" y="74" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="736" y="74" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="761" y="74" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="786" y="74" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="811" y="74" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="836" y="74" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="486" y="96" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="511" y="96" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="536" y="96" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="561" y="96" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="586" y="96" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="611" y="96" width="18" height="14" rx="1.5" fill="#d2ccbe" opacity="0.5"/><rect x="636" y="96" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="661" y="96" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="686" y="96" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="711" y="96" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="736" y="96" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="761" y="96" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="786" y="96" width="18" height="14" rx="1.5" fill="#d2ccbe" opacity="0.5"/><rect x="811" y="96" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="836" y="96" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="486" y="118" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="511" y="118" width="18" height="14" rx="1.5" fill="#d2ccbe" opacity="0.5"/><rect x="536" y="118" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="561" y="118" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="586" y="118" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="611" y="118" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="636" y="118" width="18" height="14" rx="1.5" fill="#d2ccbe" opacity="0.5"/><rect x="661" y="118" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="686" y="118" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="711" y="118" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="736" y="118" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="761" y="118" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="786" y="118" width="18" height="14" rx="1.5" fill="#385168" opacity="0.45"/><rect x="811" y="118" width="18" height="14" rx="1.5" fill="#d9480f" opacity="0.75"/><rect x="836" y="118" width="18" height="14" rx="1.5" fill="#d9480f" opacity="1"/>
+    <text x="468" y="178" fill="#827e74" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9">LOCAL-FIRST · CLOUDFLARE EDGE KV · ALT+T</text>
 </svg>
