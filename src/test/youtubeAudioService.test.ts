@@ -4,7 +4,7 @@
  * 
  * Verifies:
  * 1. Curated evergreen VOD list integrity (non-empty fields, valid 11-char IDs, 5+ core focus genres)
- * 2. Bad video ID blacklist caching in memory Set and localStorage (savantix_bad_yt_ids_v1)
+ * 2. Bad video ID blacklist caching in memory Set and localStorage (savantix_bad_yt_ids_v2)
  * 3. URL regex parsing & video ID extraction across watch, embed, live, shortened, and bare formats
  * 4. getHealthyTracks filtering by category, custom tracks inclusion, and blacklist exclusion
  * 5. Anti-algorithm loop embed URL generation (loop=1&playlist={id}, security & kiosk params)
@@ -89,6 +89,7 @@ function assert(condition: boolean, msg: string) {
 
 // ─── TEST RUNNER ───────────────────────────────────────────────────────────
 export async function runYouTubeAudioServiceTests() {
+  if (typeof globalThis.window !== 'undefined') { (globalThis as any).window.localStorage = globalThis.localStorage; }
   console.log('\n===============================================================');
   console.log('🎵 RUNNING YOUTUBE FOCUS ENGINE TEST SUITE');
   console.log('===============================================================\n');
@@ -203,9 +204,9 @@ export async function runYouTubeAudioServiceTests() {
     const badIds = YouTubeAudioService.getBadVideoIds();
     assert(badIds.has(testBadId), `Bad video set must contain reported ID '${testBadId}'`);
 
-    // Verify localStorage persistence under savantix_bad_yt_ids_v1
-    const rawStorage = localStorage.getItem('savantix_bad_yt_ids_v1');
-    assert(rawStorage !== null, 'savantix_bad_yt_ids_v1 must exist in localStorage');
+    // Verify localStorage persistence under savantix_bad_yt_ids_v2
+    const rawStorage = localStorage.getItem('savantix_bad_yt_ids_v2');
+    assert(rawStorage !== null, 'savantix_bad_yt_ids_v2 must exist in localStorage');
     const parsedList = JSON.parse(rawStorage!);
     assert(Array.isArray(parsedList) && parsedList.includes(testBadId), 'Stored list must contain bad video ID');
 

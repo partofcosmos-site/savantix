@@ -113,11 +113,14 @@ export async function runAttendanceInstitutionalTests(): Promise<void> {
 
     const modifiedState = {
       ...initialState,
+      absences: [
+        { id: 'abs_test_1', date: '2026-08-10', dayOfWeek: 'Monday', reason: 'Medical leave', category: 'medical' as const, isPracticalDay: false }
+      ],
       profile: {
         ...initialState.profile,
         presentDays: 49,
-        absentDays: 24,
-        workingDaysHeld: 73
+        absentDays: 1,
+        workingDaysHeld: 50
       }
     };
     saveInstitutionalState(modifiedState, testEmail);
@@ -127,7 +130,8 @@ export async function runAttendanceInstitutionalTests(): Promise<void> {
 
     const rehydrated = loadInstitutionalState(testEmail);
     assertEqual(rehydrated.profile.presentDays, 49, 'Rehydrated present days');
-    assertEqual(rehydrated.profile.workingDaysHeld, 73, 'Rehydrated working days held');
+    assertEqual(rehydrated.profile.workingDaysHeld, 50, 'Rehydrated working days held');
+    assertEqual(rehydrated.profile.absentDays, 1, 'Rehydrated absent days');
     assertEqual(rehydrated.holidays.length, 5, 'Holidays preserved');
     assertEqual(rehydrated.vacations.length, 2, 'Vacations preserved');
     assertEqual(rehydrated.exams.length, 2, 'Exams preserved');
