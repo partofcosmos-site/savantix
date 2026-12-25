@@ -1,3 +1,9 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/partofcosmos-site/savantix/main/.github/banner-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/partofcosmos-site/savantix/main/.github/banner-light.svg">
+  <img alt="savantix: Offline-first study tracker, attendance calculator, and focus timer." src="https://raw.githubusercontent.com/partofcosmos-site/savantix/main/.github/banner-light.svg" width="100%">
+</picture>
+
 # Savantix
 
 Offline-first study tracker, attendance calculator, and focus timer for students.
